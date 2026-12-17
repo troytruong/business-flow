@@ -1,0 +1,35 @@
+NEW ENQUIRY
+    │
+    ▼
+Universal Search
+    │
+    ├── Existing Client
+    ├── Existing Broker / Intermediary
+    ├── Existing Organisation / Supplier
+    │
+    └── No Match
+          ├── New Client
+          ├── New Broker / Intermediary
+          └── New Organisation / Supplier
+    │
+    ▼
+Verify Contact / Authority
+    │
+    ▼
+Dynamic Enquiry Type
+    │
+    ▼
+Capture Enquiry
+    │
+    ▼
+New → Assigned → In Progress → Waiting
+                              │
+                    ┌─────────┴──────────┐
+                    │                    │
+             Existing Record       New Relationship
+                    │                    │
+                Resolved              Qualified
+                    │                    │
+                 Closed              Converted
+                                         │
+                                      Closed

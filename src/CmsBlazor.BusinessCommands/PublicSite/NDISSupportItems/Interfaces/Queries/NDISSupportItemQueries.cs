@@ -1,7 +1,0 @@
-using CmsBlazor.BusinessCommands.PublicSite.NDISSupportItems.Models.Requests;
-using CmsBlazor.BusinessCommands.PublicSite.NDISSupportItems.Models.Responses;
-using MediatR;
-
-namespace CmsBlazor.BusinessCommands.PublicSite.NDISSupportItems.Interfaces.Queries;
-
-public record GetNDISSupportItemsBySupportCategoryNumberQuery(int SupportCategoryNumber, SearchCriteriaNDISSupportItemRequest CriteriaRequest) : IRequest<NDISSupportItemPaginatedResponse>;

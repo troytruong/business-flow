@@ -1,7 +1,0 @@
-using CmsBlazor.BusinessCommands.PublicSite.NDISSupportItemPrices.Models.Requests;
-using CmsBlazor.BusinessCommands.PublicSite.NDISSupportItemPrices.Models.Responses;
-using MediatR;
-
-namespace CmsBlazor.BusinessCommands.PublicSite.NDISSupportItemPrices.Interfaces.Queries;
-
-public record GetNDISSupportItemPricesBySupportItemNumberQuery(string SupportItemNumber, SearchCriteriaNDISSupportItemPriceRequest CriteriaRequest) : IRequest<NDISSupportItemPricePaginatedResponse>;

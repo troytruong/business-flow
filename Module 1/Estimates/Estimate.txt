@@ -1,0 +1,1176 @@
+ATS PRO CARE
+MODULE 1 — ESTIMATES & PROPOSALS
+DIRECTLY CONNECTED TO ENQUIRIES
+AND MODULE 2 — COMMERCIAL AGREEMENTS
+======================================================================
+
+
+MAIN NAVIGATION
+===============
+
+PLANNING
+
+├── Estimates & Proposals
+├── Funding Plans
+└── Service Agreements
+
+
+There is NO separate "Calculator" menu.
+
+The calculation engine still exists in the backend.
+
+Staff simply create:
+
+• Client Estimate
+or
+• Commercial Proposal
+
+
+======================================================================
+ESTIMATES & PROPOSALS — FRONT PAGE
+======================================================================
+
+ESTIMATES & PROPOSALS
+        │
+        ├── CLIENT ESTIMATE
+        │
+        │     Used for:
+        │     • New Client
+        │     • Existing Client
+        │     • Referred Client
+        │     • Funding / service planning
+        │
+        └── COMMERCIAL PROPOSAL
+              Used for:
+              • New Broker / Intermediary
+              • Existing Broker / Intermediary
+              • New Organisation / Supplier
+              • Existing Organisation / Supplier
+              • Commercial schedule discussions
+              • Linked-client commercial pricing
+
+
+======================================================================
+A. CLIENT ESTIMATE
+======================================================================
+
+CLIENT ESTIMATE
+        │
+        ▼
+SEARCH FIRST
+        │
+        ▼
+Search across:
+
+• Clients
+• Enquiries
+• Existing Estimates
+
+Search using:
+
+• Name
+• Client ID
+• Phone
+• Email
+• NDIS / participant number
+• Program identifier
+• Representative/contact information
+
+
+======================================================================
+THREE-WAY VALIDATION CHECK
+======================================================================
+
+Every client search checks:
+
+1. CLIENT MASTER
+
+2. ENQUIRIES
+
+3. ESTIMATES
+
+
+Example:
+
+Search:
+Mary Smith
+
+Results:
+
+Client
+CL-000123
+Mary Smith
+Active
+
+Enquiry
+ENQ-000125
+Mary Smith
+Open
+
+Estimate
+EST-000125
+Mary Smith
+Draft
+
+
+SYSTEM RESULT:
+
+Existing records found.
+
+Staff should NOT create another client/enquiry/estimate
+unless there is a valid reason.
+
+
+Actions:
+
+[ Open Client ]
+[ Open Enquiry ]
+[ Continue Estimate ]
+
+
+======================================================================
+NO EXISTING RECORD
+======================================================================
+
+If all three checks return no match:
+
+☐ New client enquiry — no existing record found
+
+        │
+        ▼
+CREATE NEW CLIENT ENQUIRY
+        │
+        ▼
+Continue into Client Details
+
+
+There is NO:
+
+• Quick Estimate
+• Temporary Prospect Calculator
+• Separate Calculator mode
+
+
+======================================================================
+CLIENT ESTIMATE WORKFLOW
+======================================================================
+
+CLIENT ESTIMATE
+        │
+        ▼
+1. SEARCH & VERIFY
+        │
+        ▼
+2. CLIENT DETAILS
+        │
+        ▼
+3. PROGRAM & FUNDING
+        │
+        ▼
+4. REFERRAL INFORMATION
+        │
+        ▼
+5. ESTIMATE PERIOD
+        │
+        ▼
+6. ADD SERVICES
+        │
+        ▼
+7. REVIEW & FORECAST
+        │
+        ▼
+8. SAVE / SEND / CONTINUE
+
+
+======================================================================
+1. SEARCH & VERIFY
+======================================================================
+
+Search:
+
+• Client
+• Enquiry
+• Existing Estimate
+
+        │
+        ├── Existing Client + Estimate
+        │       ▼
+        │   Continue Estimate
+        │
+        ├── Existing Client, no Estimate
+        │       ▼
+        │   Create Estimate
+        │
+        ├── Existing Enquiry
+        │       ▼
+        │   Link Estimate to Enquiry
+        │
+        └── No Match
+                ▼
+           New Client Enquiry
+                ▼
+           Create Estimate
+
+
+======================================================================
+2. CLIENT DETAILS
+======================================================================
+
+New client:
+
+• First Name
+• Last Name
+• Preferred Name
+• Date of Birth
+• Gender
+• Cultural Background
+• Mobile
+• Email
+• Address
+• Language Preference
+• Interpreter Required
+• Preferred Contact Method
+• Preferred Contact Person
+• Representative
+• Emergency Contact
+• Other relevant intake information
+
+
+Existing client:
+
+Auto-populate from Client Master.
+
+Do NOT re-key information already known.
+
+
+======================================================================
+3. PROGRAM & FUNDING
+======================================================================
+
+PROGRAM
+        │
+        ├── Support at Home / Aged Care
+        ├── NDIS
+        ├── Private
+        └── Future Programs
+
+
+For Aged Care:
+
+• Program
+• Classification / Funding Level
+• Funding Status
+• Funding Source Reference
+• Funding Start Date
+• Funding End Date
+• Total Funding
+• Available Funding
+• Funding Notes
+
+
+======================================================================
+AGED CARE CONTRIBUTION
+======================================================================
+
+Contribution must NOT be one generic field.
+
+Use the applicable contribution components separately.
+
+
+CLIENT CONTRIBUTION
+│
+├── Independence Contribution
+│
+├── Clinical Contribution
+│
+└── Daily Living Contribution
+│
+└── Total Estimated Contribution
+
+
+Contribution calculations are based on the applicable
+Aged Care benchmark / assessment rules.
+
+
+Also show:
+
+• Contribution status
+• Assessment / pension information where applicable
+• Effective date
+• Hardship status
+• Collection method
+• Invoice frequency
+• Payment method
+
+
+Do NOT manually invent contribution percentages.
+
+The appropriate benchmark/rule determines the percentage.
+
+
+======================================================================
+IMPORTANT
+======================================================================
+
+Do NOT show:
+
+"Commercial / Existing Service Relationship"
+
+on Program & Funding.
+
+
+If the client has a linked broker/supplier relationship,
+commercial pricing is resolved automatically later when
+services are added.
+
+
+======================================================================
+4. REFERRAL INFORMATION
+======================================================================
+
+Referral Source:
+
+○ Direct
+○ Broker / Intermediary
+○ Organisation / Supplier
+○ Other Approved Source
+
+
+Use:
+
+REFERRING ENTITY
+
+not:
+
+REFERRING BROKER
+
+
+Fields:
+
+• Referring Entity
+• Entity Type
+• Referring Contact
+• Referral Date
+• Referral Reference
+• Campaign / Event if relevant
+• Related Enquiry
+
+
+Example:
+
+Client:
+Mary Smith
+
+Referral Source:
+Broker / Intermediary
+
+Referring Entity:
+ABC Brokerage Pty Ltd
+
+Referring Contact:
+John Smith
+
+
+======================================================================
+CLIENT ↔ EXTERNAL ENTITY RELATIONSHIP
+======================================================================
+
+A referral is not necessarily the only relationship.
+
+
+Example:
+
+MARY SMITH
+│
+├── ABC Brokerage
+│    ├── Referrer
+│    ├── Client Manager
+│    └── Billing Party
+│
+└── Bright Physio
+     └── Service Provider
+
+
+These relationships should be stored separately.
+
+
+======================================================================
+5. ESTIMATE PERIOD
+======================================================================
+
+Estimate Period:
+
+• Start Date
+• End Date
+• Duration
+• Monthly / Quarterly / Annual view
+
+
+Example:
+
+Quarter:
+1 Jul 2026 – 30 Sep 2026
+
+Duration:
+13 weeks
+
+
+======================================================================
+6. ADD SERVICES
+======================================================================
+
+All services use one shared hierarchy:
+
+
+PROGRAM
+   │
+   ▼
+SERVICE CATEGORY / TYPE
+   │
+   ▼
+SERVICE NAME
+   │
+   ▼
+SERVICE CODE
+   │
+   ▼
+UNIT TYPE
+
+
+Example:
+
+SAH
+│
+└── Home Support
+     │
+     └── Domestic Assistance
+          │
+          └── SAH-DOM-001
+               │
+               └── Hour
+
+
+Another:
+
+SAH
+│
+└── Allied Health
+     │
+     └── Physiotherapy
+          │
+          └── SAH-PHYSIO-001
+               │
+               └── Hour / Visit
+
+
+======================================================================
+SERVICE LINE
+======================================================================
+
+Each line may contain:
+
+• Service Category
+• Service Name
+• Service Code
+• Unit
+• Frequency
+• Units per Visit
+• Weekly Units
+• Start Date
+• End Date
+• Travel
+• Client Contribution
+• Rate
+• Estimated Cost
+
+
+======================================================================
+AUTOMATIC PRICING RESOLUTION
+======================================================================
+
+When a service is added:
+
+CLIENT
++
+PROGRAM
++
+SERVICE DATE
++
+SERVICE CATEGORY
++
+SERVICE NAME
++
+SERVICE CODE
++
+LINKED COMMERCIAL RELATIONSHIP
+        │
+        ▼
+Client-Specific Override?
+        │
+        ├── YES
+        │     ▼
+        │   Use Client Override
+        │
+        └── NO
+              ▼
+Commercial Agreement Rate?
+        │
+        ├── YES
+        │     ▼
+        │   Use Commercial Schedule
+        │
+        └── NO
+              ▼
+Program / Standard Rate?
+        │
+        ├── YES
+        │     ▼
+        │   Use Program Rate
+        │
+        └── NO
+              ▼
+Pricing Exception
+
+
+PRICING PRIORITY:
+
+1. Client-Specific Override
+2. Commercial Agreement
+3. Program Price
+4. Exception
+
+
+NEVER GUESS.
+
+
+======================================================================
+EXAMPLE — CLIENT UNDER BROKER
+======================================================================
+
+Mary Smith
+        │
+        ▼
+ABC Brokerage
+        │
+        ▼
+Commercial Agreement CA-00124
+        │
+        ▼
+Domestic Assistance
+
+Standard Agreement Rate:
+$52/hour
+
+Mary Client Override:
+$48/hour
+
+        │
+        ▼
+Estimate automatically uses:
+
+$48/hour
+
+
+Staff does NOT select:
+
+"Commercial Calculation"
+
+inside Client Estimate.
+
+
+======================================================================
+7. REVIEW & FORECAST
+======================================================================
+
+ESTIMATE SUMMARY
+
+Show:
+
+• Weekly Cost
+• Monthly Cost
+• Quarterly Cost
+• Annual Forecast
+
+By:
+
+• Total
+• Service Category
+• Service Name
+
+
+Example:
+
+Home Support
+$496 / week
+
+Allied Health
+$95 / week
+
+Travel
+$60 / week
+
+TOTAL
+$651 / week
+
+
+======================================================================
+FUNDING FORECAST
+======================================================================
+
+Compare:
+
+AVAILABLE FUNDING
+vs
+PLANNED SERVICES
+
+
+Example:
+
+Available Funding:
+$46,250
+
+Planned Estimate:
+$33,852
+
+Forecast Remaining:
+$12,398
+
+
+Also show service-level allocation.
+
+
+======================================================================
+LIVE ESTIMATE
+======================================================================
+
+An Estimate remains LIVE.
+
+Statuses:
+
+DRAFT
+        │
+        ▼
+PENDING REVIEW
+        │
+        ▼
+APPROVED
+
+
+There is no permanent:
+
+FINAL ESTIMATE
+
+
+If services/pricing/funding legitimately change,
+the current estimate can update.
+
+
+======================================================================
+ESTIMATE SNAPSHOT
+======================================================================
+
+When staff:
+
+• Approves
+• Emails
+• Exports
+• Sends
+• Uses it to create a Funding Plan
+• Uses it to create a Service Agreement
+
+Store an immutable snapshot.
+
+
+Snapshot includes:
+
+• Estimate ID
+• Version
+• Client
+• Enquiry
+• Program
+• Referral Entity
+• Service Category
+• Service Name
+• Service Code
+• Units
+• Pricing Source
+• Rate
+• Client Override if applicable
+• Commercial Agreement if applicable
+• GST Treatment
+• Travel Rule
+• Date
+• Amount
+
+
+======================================================================
+CLIENT ESTIMATE → FUNDING PLAN
+======================================================================
+
+CLIENT ESTIMATE
+        │
+        ▼
+Client proceeds
+        │
+        ▼
+Funding confirmed
+        │
+        ▼
+CREATE FUNDING PLAN
+        │
+        ▼
+Reuse estimate service lines
+
+
+Do NOT recreate the plan manually.
+
+
+======================================================================
+FUNDING PLAN
+======================================================================
+
+FUNDING PLAN
+│
+├── Total Funding
+│
+├── Home Support
+│    ├── Domestic Assistance
+│    ├── Personal Care
+│    └── Social Support
+│
+├── Allied Health
+│    ├── Physiotherapy
+│    ├── OT
+│    └── Podiatry
+│
+└── Travel
+
+
+For each level:
+
+• Planned
+• Committed
+• Actual
+• Remaining
+• Forecast
+
+
+This structure later supports warnings by:
+
+• Client total
+• Service Category
+• Service Name
+• Service Code
+
+
+======================================================================
+B. COMMERCIAL PROPOSAL
+======================================================================
+
+COMMERCIAL PROPOSAL
+        │
+        ▼
+SELECT RELATIONSHIP TYPE
+        │
+        ├── Broker / Intermediary
+        │
+        └── Organisation / Supplier
+
+
+======================================================================
+SEARCH FIRST
+======================================================================
+
+Search across:
+
+• Broker / Intermediary Master
+• Organisation / Supplier Master
+• Enquiries
+• Commercial Proposals
+• Existing Commercial Agreements
+
+
+======================================================================
+EXISTING BROKER / SUPPLIER
+======================================================================
+
+Existing record found
+        │
+        ▼
+Select Entity
+        │
+        ▼
+Load:
+
+• Existing Profile
+• Existing Enquiry
+• Existing Commercial Proposal
+• Existing Commercial Agreement
+• Commercial Schedule
+• Linked Clients
+• Client Overrides
+
+
+Then:
+
+CREATE / CONTINUE COMMERCIAL PROPOSAL
+
+
+======================================================================
+NEW BROKER / SUPPLIER
+======================================================================
+
+No match
+        │
+        ▼
+New Broker / Intermediary Enquiry
+or
+New Organisation / Supplier Enquiry
+        │
+        ▼
+Create Enquiry
+        │
+        ▼
+Create Commercial Proposal
+
+
+No separate Quick Calculation record is required.
+
+
+======================================================================
+COMMERCIAL PROPOSAL WORKFLOW
+======================================================================
+
+COMMERCIAL PROPOSAL
+        │
+        ▼
+1. Search / Select Entity
+        │
+        ▼
+2. Program
+        │
+        ▼
+3. Commercial Schedule
+        │
+        ▼
+4. Linked Client — Optional
+        │
+        ▼
+5. Review Commercial Proposal
+        │
+        ▼
+6. Save / Send / Negotiate
+        │
+        ▼
+7. Accepted?
+        │
+    ┌───┴───┐
+    │       │
+   NO      YES
+    │       │
+    ▼       ▼
+Continue   Create Module 2
+Negotiation Commercial Agreement Draft
+
+
+======================================================================
+COMMERCIAL SCHEDULE
+======================================================================
+
+For each service:
+
+• Program
+• Service Category
+• Service Name
+• Service Code
+• Unit
+• Provider / Broker Rate
+• ATS Rate
+• Commercial Calculation Method
+• Commercial Cost Basis
+• GST Treatment
+• Travel Rule
+• Effective From
+• Effective To
+
+
+======================================================================
+COMMERCIAL CALCULATION METHODS
+======================================================================
+
+Possible approved methods:
+
+• Fixed Unit Price
+• Percentage Uplift
+• Fixed Commercial Amount
+• Pass Through
+• Other Approved Contractual Method
+
+
+======================================================================
+LINKED CLIENT — OPTIONAL
+======================================================================
+
+Commercial Proposal may calculate:
+
+GENERAL AGREEMENT PRICING
+
+or
+
+LINKED CLIENT PRICING
+
+
+Example:
+
+ABC Brokerage
+        │
+        ▼
+Linked Client:
+Mary Smith
+        │
+        ▼
+Domestic Assistance
+
+Agreement Rate:
+$52/hour
+
+Mary Rate:
+$48/hour
+
+Pricing Source:
+Client Override
+
+
+======================================================================
+CLIENT-SPECIFIC OVERRIDE
+======================================================================
+
+Do NOT create another Commercial Agreement.
+
+Use:
+
+Commercial Agreement
+        │
+        ▼
+Linked Client
+        │
+        ▼
+Client-Specific Override
+
+
+Operationally:
+
+ABC Brokerage
+        │
+        ▼
+Linked Clients
+        │
+        ▼
+Mary Smith
+        │
+        ▼
+Commercial Pricing
+
+
+======================================================================
+PRICE CHANGE
+======================================================================
+
+Example:
+
+Version 1
+
+$48/hour
+01/10/2026 – 31/03/2027
+
+
+Version 2
+
+$44/hour
+01/04/2027 – Current
+
+
+Do not overwrite Version 1.
+
+
+======================================================================
+TRAVEL
+======================================================================
+
+Travel supports:
+
+A. PER KM
+
+Example:
+
+$1.50/km
+
+
+B. ZONE BASED
+
+Example:
+
+Zone 1 = $15
+Zone 2 = $25
+Zone 3 = $40
+Zone 4 = $60
+
+
+Travel rules may exist at:
+
+• Commercial Agreement
+• Service
+• Linked Client Override
+• Effective Date
+
+
+======================================================================
+GST
+======================================================================
+
+Each applicable commercial service rule must resolve:
+
+• GST Free
+• GST Exclusive
+• GST Inclusive
+• BAS Excluded
+• Inherit from Program / Government Item
+
+
+Never assume GST.
+
+If unresolved:
+
+GST TREATMENT EXCEPTION
+
+
+======================================================================
+ACCEPTED COMMERCIAL PROPOSAL
+======================================================================
+
+COMMERCIAL PROPOSAL
+        │
+        ▼
+Terms Agreed
+        │
+        ▼
+Accepted Proposal Snapshot
+        │
+        ▼
+Create Commercial Agreement Draft
+        │
+        ▼
+MODULE 2
+
+
+Module 2 receives the exact accepted:
+
+• Entity
+• Program
+• Services
+• Codes
+• Rates
+• GST
+• Travel
+• Calculation Rules
+• Effective Dates
+• Linked Client Overrides where applicable
+
+
+No re-keying.
+
+
+======================================================================
+ESTIMATES & PROPOSALS ↔ ENQUIRIES
+======================================================================
+
+They work BOTH directions.
+
+
+ENQUIRY
+   │
+   ├── Open Client Estimate
+   ├── Create Client Estimate
+   ├── Open Commercial Proposal
+   └── Create Commercial Proposal
+
+
+ESTIMATE / PROPOSAL
+   │
+   └── Links back to the correct Enquiry
+
+
+======================================================================
+FINAL MODULE 1 STRUCTURE
+======================================================================
+
+MODULE 1
+LEADS & ENQUIRIES
+│
+├── Enquiries
+│
+└── Estimates & Proposals
+     │
+     ├── Client Estimates
+     │
+     └── Commercial Proposals
+
+
+PLANNING
+│
+├── Estimates & Proposals
+├── Funding Plans
+└── Service Agreements
+
+
+======================================================================
+BACKEND
+======================================================================
+
+Users no longer see a separate:
+
+CALCULATOR
+
+
+But ATS Pro Care still has a shared:
+
+PRICING / CALCULATION ENGINE
+
+
+                       PRICING ENGINE
+                             │
+        ┌────────────────────┼────────────────────┐
+        │                    │                    │
+        ▼                    ▼                    ▼
+ Program Pricing     Commercial Agreement   Client Override
+        │                    │                    │
+        └────────────────────┼────────────────────┘
+                             │
+                             ▼
+                    GST / Travel / Dates
+                             │
+              ┌──────────────┴──────────────┐
+              │                             │
+              ▼                             ▼
+       CLIENT ESTIMATE              COMMERCIAL PROPOSAL
+
+
+======================================================================
+CORE RULE
+======================================================================
+
+The user should never need to think:
+
+"Which calculator do I use?"
+
+
+They should think:
+
+"I need to prepare a client estimate."
+
+or:
+
+"I need to prepare a commercial proposal."
+
+
+The system performs the calculations automatically underneath.

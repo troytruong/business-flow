@@ -1,0 +1,151 @@
+NEW ENQUIRY
+[Any authorised staff]
+        │
+        ▼
+UNIVERSAL SEARCH
+        │
+        ├── Existing Client
+        ├── Existing Broker / Intermediary
+        ├── Existing Organisation / Supplier
+        │
+        └── No Match
+              ├── New Client
+              ├── New Broker / Intermediary
+              └── New Organisation / Supplier
+        │
+        ▼
+VERIFY CONTACT / AUTHORITY
+[Enquiry Creator]
+        │
+        ▼
+DYNAMIC ENQUIRY TYPE
+        │
+        ▼
+CAPTURE ENQUIRY
+        │
+        ▼
+SYSTEM ROUTING
+        │
+        ▼
+NEW
+        │
+        ▼
+ASSIGNED
+[Relevant operational owner]
+        │
+        ▼
+IN PROGRESS
+[Care Partner / Care Partner Manager / Finance etc.]
+        │
+        │
+        │  System checklist updates automatically from:
+        │  Interactions
+        │  Appointments
+        │  Documents
+        │  Linked records
+        │  Verification
+        │
+        ├──────── Waiting for information
+        │              │
+        │              ▼
+        │           WAITING
+        │              │
+        │              └──────────────┐
+        │                             │
+        └─────────────────────────────┘
+                         │
+                         ▼
+                INITIAL SUITABILITY
+                         │
+              ┌──────────┴───────────┐
+              │                      │
+        NOT PROCEEDING            PROCEED
+              │                      │
+              ▼                      ▼
+           CLOSED             DOCUMENTS REQUIRED
+                                     │
+                                     ▼
+                              COMPLIANCE REVIEW
+                            [Compliance Officer]
+                                     │
+                       ┌─────────────┴─────────────┐
+                       │                           │
+                  Issues found                  Verified
+                       │                           │
+                       ▼                           ▼
+                    WAITING               COMMERCIAL REVIEW
+                                             [Manager /
+                                           Finance Manager]
+                                                  │
+                                     ┌────────────┴───────────┐
+                                     │                        │
+                                Not approved                Approved
+                                     │                        │
+                                     ▼                        ▼
+                                  CLOSED                  QUALIFIED
+                                                              │
+                                                              ▼
+                                                         CONVERTED
+                                                              │
+                                                              ▼
+                                                MASTER RECORD CREATED
+                                                Supplier / Broker /
+                                                Intermediary
+                                                              │
+                                                              ▼
+                                        ┌────────────────────────────┐
+                                        │    ONBOARDING WORKFLOW     │
+                                        │   (separate from enquiry)  │
+                                        └────────────────────────────┘
+                                                              │
+                                                              ▼
+                                                  AP REQUIRED?
+                                                              │
+                                          ┌───────────────────┴──────────────┐
+                                          │                                  │
+                                         YES                                NO
+                                          │                                  │
+                                          ▼                                  │
+                                      AP SETUP                               │
+                                  [Accounts Payable]                         │
+                                          │                                  │
+                                          ├── ABN/entity check               │
+                                          ├── Bank/payment details           │
+                                          ├── GST setup                      │
+                                          ├── Payment terms                  │
+                                          ├── Xero/vendor setup              │
+                                          └── Finance controls               │
+                                          │                                  │
+                                          └──────────────────┬───────────────┘
+                                                             │
+                                                             ▼
+                                                   READY FOR BUSINESS
+                                                             │
+                                                             ▼
+                                                       PROFILE = ACTIVE
+                                                             │
+                                                             ▼
+                                                   ENQUIRY HANDOFF COMPLETE
+                                                             │
+                                                             ▼
+                                                           CLOSED
+
+Example 1
+
+Bright Physio Pty Ltd
+
+Compliance Review        Verified
+Commercial Agreement     Verified
+AP Setup                 Pending
+Financial Relationship   Yes
+Ready for Business       NO
+
+Example 2
+
+ABC Brokerage
+
+Compliance Review        Not Required
+Commercial Agreement     Verified
+AP Setup                 Verified
+Financial Relationship   Yes
+Ready for Business       YES
