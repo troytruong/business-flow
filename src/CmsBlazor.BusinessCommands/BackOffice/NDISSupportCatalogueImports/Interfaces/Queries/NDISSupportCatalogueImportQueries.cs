@@ -1,0 +1,9 @@
+using CmsBlazor.BusinessCommands.BackOffice.NDISSupportCatalogueImports.Models.Requests;
+using CmsBlazor.BusinessCommands.BackOffice.NDISSupportCatalogueImports.Models.Responses;
+using MediatR;
+
+namespace CmsBlazor.BusinessCommands.BackOffice.NDISSupportCatalogueImports.Interfaces.Queries;
+
+public record GetNDISSupportCatalogueImportsQuery(SearchCriteriaNDISSupportCatalogueImportRequest CriteriaRequest) : IRequest<NDISSupportCatalogueImportPaginatedResponse>;
+
+public record GetNDISSupportCatalogueImportByIdQuery(Guid Id) : IRequest<NDISSupportCatalogueImportResponse>;

@@ -1,0 +1,165 @@
+@page "/attributes"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Models
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Attributes - CmsBlazor Admin</PageTitle>
+
+@* The attribute master list. An attribute is assigned to a product on the Products page, and each of
+   that product's variants holds its own value for it. *@
+<div class="page-header">
+    <h2 class="section-title" style="margin:0;">Attributes</h2>
+    <button class="btn btn-primary" @onclick="StartCreate">+ New Attribute</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success">@_success</div>
+}
+
+@if (_creating)
+{
+    <div class="card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-top:0;">New Attribute</h3>
+        <div class="form-field"><label>Code</label><input @bind="_form.Code" placeholder="e.g. SIZE" /></div>
+        <div class="form-field"><label>Name</label><input @bind="_form.Name" /></div>
+        <button class="btn btn-primary" @onclick="CreateAsync">Create</button>
+        <button class="btn btn-secondary" @onclick="() => _creating = false">Cancel</button>
+    </div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_attributes.Count == 0)
+{
+    <div class="card"><div class="empty-state">No attributes yet.</div></div>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr><th>Code</th><th>Name</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var attr in _attributes)
+            {
+                <tr>
+                    <td>@attr.Code</td>
+                    <td>@attr.Name</td>
+                    <td><span class="badge @(attr.IsActive ? "badge-success" : "badge-muted")">@(attr.IsActive ? "Active" : "Inactive")</span></td>
+                    <td><button class="btn btn-secondary btn-sm" @onclick="() => StartEdit(attr)">Edit</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (_editing is not null)
+{
+    <div class="card" style="margin-top:1.25rem;">
+        <h3 style="margin-top:0;">@_editing.Code</h3>
+        <div class="form-field"><label>Name</label><input @bind="_form.Name" /></div>
+        <div class="form-field">
+            <label><input type="checkbox" @bind="_form.IsActive" /> Active</label>
+        </div>
+        <p style="color:var(--text-muted);margin-top:0;">An inactive attribute can't be assigned to more products; products that already have it keep it.</p>
+        <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        <button class="btn btn-secondary" @onclick="() => _editing = null">Close</button>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private List<AttributeDto> _attributes = [];
+    private string? _token;
+    private string? _error;
+    private string? _success;
+
+    private bool _creating;
+    private AttributeDto? _editing;
+    private NamedCodeRequestDto _form = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _attributes = await Api.GetAttributesAsync(_token!);
+        _loading = false;
+    }
+
+    private void StartCreate()
+    {
+        _creating = true;
+        _editing = null;
+        _form = new NamedCodeRequestDto();
+        _error = null;
+        _success = null;
+    }
+
+    private void StartEdit(AttributeDto attr)
+    {
+        _creating = false;
+        _editing = attr;
+        _form = new NamedCodeRequestDto { Code = attr.Code, Name = attr.Name, IsActive = attr.IsActive };
+        _error = null;
+        _success = null;
+    }
+
+    private async Task CreateAsync()
+    {
+        _error = null;
+        _success = null;
+        try
+        {
+            var created = await Api.CreateAttributeAsync(_token!, _form);
+            _creating = false;
+            _success = $"Attribute {created?.Code} created.";
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Create failed: {ex.ApiMessage}";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editing is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _success = null;
+        try
+        {
+            await Api.UpdateAttributeAsync(_token!, _editing.Id, _form);
+            _success = $"Attribute {_editing.Code} saved.";
+            _editing = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Save failed: {ex.ApiMessage}";
+        }
+    }
+}

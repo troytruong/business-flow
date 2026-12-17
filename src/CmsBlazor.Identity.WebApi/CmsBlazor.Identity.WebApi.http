@@ -1,0 +1,75 @@
+@CmsBlazor.Identity.WebApi_HostAddress = http://localhost:5292
+
+### BackOffice - Register
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/backoffice/auth/register
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin@1234",
+  "fullName": "Admin User"
+}
+
+### BackOffice - Login
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/backoffice/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin@1234"
+}
+
+### BackOffice - Refresh Token
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/backoffice/auth/refresh
+Content-Type: application/json
+
+{
+  "accessToken": "{{accessToken}}",
+  "refreshToken": "{{refreshToken}}"
+}
+
+### BackOffice - Revoke Token
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/backoffice/auth/revoke
+Content-Type: application/json
+
+{
+  "accessToken": "{{accessToken}}",
+  "refreshToken": "{{refreshToken}}"
+}
+
+### PublicSite - Register
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/publicsite/auth/register
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "User@1234",
+  "fullName": "Public User"
+}
+
+### PublicSite - Login
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/publicsite/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "User@1234"
+}
+
+### PublicSite - Refresh Token
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/publicsite/auth/refresh
+Content-Type: application/json
+
+{
+  "accessToken": "{{accessToken}}",
+  "refreshToken": "{{refreshToken}}"
+}
+
+### PublicSite - Revoke Token
+POST {{CmsBlazor.Identity.WebApi_HostAddress}}/api/publicsite/auth/revoke
+Content-Type: application/json
+
+{
+  "accessToken": "{{accessToken}}",
+  "refreshToken": "{{refreshToken}}"
+}

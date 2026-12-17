@@ -1,0 +1,345 @@
+@page "/credits"
+@rendermode InteractiveServer
+@using CmsBlazor.PublicSite.WebUI.Models
+@using CmsBlazor.PublicSite.WebUI.Services
+@inject PublicSiteApiClient Api
+@inject CurrentConsumerAccessor CurrentConsumer
+@inject NavigationManager Nav
+
+<PageTitle>Buy Credits - NDIS Pricing Tool</PageTitle>
+
+@* Credits pay for creating estimates. They're bought with one of the consumer's own payment
+   methods; a purchase stays pending -- crediting nothing -- until an administrator confirms the
+   payment arrived. *@
+<h2 class="section-title">Buy Credits</h2>
+
+@if (_error is not null)
+{
+    <div class="card" style="background:#fdecea;color:#a4262c;margin-bottom:1rem;max-width:720px;">@_error</div>
+}
+@if (_confirmation is not null)
+{
+    <div class="card" style="background:#eefbf0;color:#1a7a34;margin-bottom:1rem;max-width:720px;">@_confirmation</div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <div class="card" style="max-width:720px;margin-bottom:1rem;">
+        <div class="card-heading" style="margin-top:0;">Your credits</div>
+        <p style="margin:0;">
+            <strong>@AppFormat.Quantity(_credit?.Available ?? 0m)</strong> available
+            @if (_estimationPrice is not null)
+            {
+                <span style="color:var(--text-muted);">&middot; an estimate costs @AppFormat.Quantity(_estimationPrice.Amount) credits</span>
+            }
+        </p>
+    </div>
+
+    <div class="card" style="max-width:720px;margin-bottom:1rem;">
+        <div class="card-heading" style="margin-top:0;">Buy credits</div>
+        @{
+            var payable = _paymentMethods.Where(m => m.Status == "Active").ToList();
+            var variant = _offer?.Variants.FirstOrDefault(v => v.VariantId == _variantId);
+            var price = variant?.Prices.FirstOrDefault(p => p.CurrencyCode == _currencyCode);
+        }
+        @if (_offer is null)
+        {
+            <p style="margin:0;">Credits aren't on sale right now. Please try again later.</p>
+        }
+        else if (payable.Count == 0)
+        {
+            <p style="margin:0;">Add a payment method below to buy credits.</p>
+        }
+        else
+        {
+            @if (_offer.Variants.Count > 1)
+            {
+                <div class="form-field">
+                    <label for="variant">Option</label>
+                    <select id="variant" @bind="_variantId" @bind:after="SyncCurrency">
+                        @foreach (var option in _offer.Variants)
+                        {
+                            <option value="@option.VariantId">
+                                @option.Name@(option.Attributes.Count > 0 ? $" ({string.Join(", ", option.Attributes.Select(a => $"{a.Name}: {a.Value}"))})" : "")
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+            @if (variant is not null && variant.Prices.Count > 1)
+            {
+                <div class="form-field">
+                    <label for="currency">Pay in</label>
+                    <select id="currency" @bind="_currencyCode">
+                        @foreach (var option in variant.Prices)
+                        {
+                            <option value="@option.CurrencyCode">@option.CurrencyCode - @AppFormat.Price(option.UnitPrice, option.CurrencyCode) per credit</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="form-field">
+                <label for="points">Credits</label>
+                <input type="number" id="points" min="1" step="1" @bind="_points" />
+            </div>
+            <div class="form-field">
+                <label for="method">Pay with</label>
+                <select id="method" @bind="_paymentMethodId">
+                    @foreach (var method in payable)
+                    {
+                        <option value="@method.Id">@method.DisplayName (@PaymentTypeLabel(method.PaymentType))</option>
+                    }
+                </select>
+            </div>
+            @if (price is not null)
+            {
+                <p>
+                    @AppFormat.Price(price.UnitPrice, price.CurrencyCode) per credit
+                    &middot; total <strong>@AppFormat.Price(price.UnitPrice * Math.Max(_points, 0), price.CurrencyCode)</strong>
+                </p>
+            }
+            <button class="btn-primary" style="width:auto;padding:0.4rem 0.9rem;" disabled="@_buying" @onclick="BuyAsync">
+                @(_buying ? "Buying..." : "Buy credits")
+            </button>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:0;">
+                Your purchase stays pending until an administrator confirms your payment; the credits arrive then.
+            </p>
+        }
+    </div>
+
+    <div class="card" style="max-width:720px;margin-bottom:1rem;">
+        <div class="card-heading" style="margin-top:0;">My purchases</div>
+        @if (_purchases.Count == 0)
+        {
+            <p style="margin:0;color:var(--text-muted);">No purchases yet.</p>
+        }
+        else
+        {
+            <table class="support-item-table">
+                <thead>
+                    <tr><th>Date</th><th>Credits</th><th>Paid</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var purchase in _purchases)
+                    {
+                        <tr>
+                            <td>@AppFormat.DateTime(purchase.CreatedDate)</td>
+                            <td>@AppFormat.Quantity(purchase.Points)</td>
+                            <td>@AppFormat.Price(purchase.Amount, purchase.CurrencyCode)</td>
+                            <td>@StatusLabel(purchase.Status)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="card" style="max-width:720px;">
+        <div class="card-heading" style="margin-top:0;">My payment methods</div>
+        @if (_paymentMethods.Count == 0)
+        {
+            <p style="margin-top:0;color:var(--text-muted);">None yet.</p>
+        }
+        else
+        {
+            <ul style="margin-top:0;padding-left:1.25rem;">
+                @foreach (var method in _paymentMethods)
+                {
+                    <li style="margin-bottom:0.35rem;">
+                        @method.DisplayName (@PaymentTypeLabel(method.PaymentType))@(method.Status == "Active" ? "" : " - inactive")
+                        <button class="btn-primary" style="width:auto;padding:0.15rem 0.6rem;margin-left:0.5rem;background:#6b7280;"
+                                disabled="@_savingMethod" @onclick="() => RemoveMethodAsync(method)">Remove</button>
+                    </li>
+                }
+            </ul>
+        }
+        <div class="form-field">
+            <label for="methodType">Type</label>
+            <select id="methodType" @bind="_newMethodType">
+                <option value="CreditCard">Credit card</option>
+                <option value="BankTransfer">Bank transfer</option>
+                <option value="Cash">Cash</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="methodName">Label</label>
+            @* A label only, e.g. "Visa ending 4242" -- never a full card number. *@
+            <input type="text" id="methodName" maxlength="256" placeholder="e.g. Visa ending 4242" @bind="_newMethodName" />
+        </div>
+        <button class="btn-primary" style="width:auto;padding:0.4rem 0.9rem;" disabled="@_savingMethod" @onclick="AddMethodAsync">
+            Add payment method
+        </button>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private string? _token;
+    private string? _error;
+    private string? _confirmation;
+
+    private MyCreditDto? _credit;
+    private EstimationPriceDto? _estimationPrice;
+    private CreditOfferDto? _offer;
+    private List<CreditPurchaseDto> _purchases = [];
+    private List<MyPaymentMethodDto> _paymentMethods = [];
+
+    private Guid _variantId;
+    // The currency the consumer pays in -- one the chosen option is priced in.
+    private string _currencyCode = string.Empty;
+    private Guid _paymentMethodId;
+    private decimal _points = 10m;
+    private bool _buying;
+
+    private string _newMethodType = "CreditCard";
+    private string _newMethodName = string.Empty;
+    private bool _savingMethod;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentConsumer.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        _offer = await Api.GetCreditOfferAsync(_token);
+        _variantId = _offer?.Variants.FirstOrDefault()?.VariantId ?? Guid.Empty;
+        SyncCurrency();
+        _estimationPrice = await Api.GetEstimationPriceAsync(_token);
+        await LoadPaymentMethodsAsync();
+        await LoadBalancesAsync();
+        _loading = false;
+    }
+
+    // Keeps the currency on one the chosen option is priced in (the first, by code, otherwise).
+    private void SyncCurrency()
+    {
+        var prices = _offer?.Variants.FirstOrDefault(v => v.VariantId == _variantId)?.Prices ?? [];
+        if (prices.All(p => p.CurrencyCode != _currencyCode))
+        {
+            _currencyCode = prices.FirstOrDefault()?.CurrencyCode ?? string.Empty;
+        }
+    }
+
+    private async Task LoadPaymentMethodsAsync()
+    {
+        _paymentMethods = await Api.GetMyPaymentMethodsAsync(_token!);
+        if (_paymentMethods.All(m => m.Id != _paymentMethodId || m.Status != "Active"))
+        {
+            _paymentMethodId = _paymentMethods.FirstOrDefault(m => m.Status == "Active")?.Id ?? Guid.Empty;
+        }
+    }
+
+    private async Task LoadBalancesAsync()
+    {
+        _credit = await Api.GetMyCreditAsync(_token!);
+        _purchases = await Api.GetMyCreditPurchasesAsync(_token!);
+    }
+
+    private static string PaymentTypeLabel(string paymentType) => paymentType switch
+    {
+        "CreditCard" => "credit card",
+        "BankTransfer" => "bank transfer",
+        "Cash" => "cash",
+        _ => paymentType
+    };
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Pending" or "Processing" => "Awaiting payment confirmation",
+        "Completed" => "Credited",
+        "Cancelled" => "Cancelled",
+        _ => status
+    };
+
+    private void ClearMessages()
+    {
+        _error = null;
+        _confirmation = null;
+    }
+
+    private async Task BuyAsync()
+    {
+        ClearMessages();
+        if (_points < 1 || _points != decimal.Truncate(_points))
+        {
+            _error = "Enter a whole number of credits.";
+            return;
+        }
+
+        _buying = true;
+        try
+        {
+            var (success, purchase, error) = await Api.PurchaseCreditsAsync(_token!, _paymentMethodId, _variantId, _currencyCode, _points);
+            if (!success)
+            {
+                _error = error;
+                return;
+            }
+
+            _confirmation = $"Your purchase of {AppFormat.Quantity(purchase?.Points ?? _points)} credits ({AppFormat.Price(purchase?.Amount ?? 0m, purchase?.CurrencyCode ?? string.Empty)}) is pending. The credits arrive once an administrator confirms your payment.";
+            await LoadBalancesAsync();
+        }
+        finally
+        {
+            _buying = false;
+        }
+    }
+
+    private async Task AddMethodAsync()
+    {
+        ClearMessages();
+        if (string.IsNullOrWhiteSpace(_newMethodName))
+        {
+            _error = "Give the payment method a label.";
+            return;
+        }
+
+        _savingMethod = true;
+        try
+        {
+            var (success, _, error) = await Api.CreateMyPaymentMethodAsync(_token!, _newMethodType, _newMethodName.Trim());
+            if (!success)
+            {
+                _error = error;
+                return;
+            }
+
+            _confirmation = "Payment method added.";
+            _newMethodName = string.Empty;
+            await LoadPaymentMethodsAsync();
+        }
+        finally
+        {
+            _savingMethod = false;
+        }
+    }
+
+    private async Task RemoveMethodAsync(MyPaymentMethodDto method)
+    {
+        ClearMessages();
+        _savingMethod = true;
+        try
+        {
+            var (success, _, error) = await Api.DeleteMyPaymentMethodAsync(_token!, method.Id);
+            if (!success)
+            {
+                _error = error;
+                return;
+            }
+
+            _confirmation = $"Removed {method.DisplayName}.";
+            await LoadPaymentMethodsAsync();
+        }
+        finally
+        {
+            _savingMethod = false;
+        }
+    }
+}

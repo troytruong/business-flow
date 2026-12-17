@@ -1,0 +1,88 @@
+@page "/"
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Dashboard - CmsBlazor Admin</PageTitle>
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <h2 class="section-title">Overview</h2>
+    <div class="stat-grid">
+        <div class="card stat-card">
+            <div class="stat-icon">📄</div>
+            <div class="stat-value">@_pagesCount</div>
+            <div class="stat-label">Pages</div>
+        </div>
+        <div class="card stat-card">
+            <div class="stat-icon">🗂️</div>
+            <div class="stat-value">@_categoriesCount</div>
+            <div class="stat-label">Support Categories</div>
+        </div>
+        <div class="card stat-card">
+            <div class="stat-icon">👤</div>
+            <div class="stat-value">@_usersCount</div>
+            <div class="stat-label">BackOffice Users</div>
+        </div>
+        <div class="card stat-card">
+            <div class="stat-icon">👥</div>
+            <div class="stat-value">@_consumersCount</div>
+            <div class="stat-label">Consumers</div>
+        </div>
+        <div class="card stat-card">
+            <div class="stat-icon">🔗</div>
+            <div class="stat-value">@_partnersCount</div>
+            <div class="stat-label">Partners</div>
+        </div>
+    </div>
+
+    <h2 class="section-title">Quick links</h2>
+    <div class="card">
+        <ul style="margin:0;padding-left:1.2rem;">
+            <li><a href="/pages" style="color:var(--blue-accent);font-weight:600;">Manage Pages</a></li>
+            <li><a href="/partners" style="color:var(--blue-accent);font-weight:600;">Manage Partners</a> (machine-to-machine credentials)</li>
+            <li><a href="/users" style="color:var(--blue-accent);font-weight:600;">Manage BackOffice Users</a></li>
+            <li><a href="/consumers" style="color:var(--blue-accent);font-weight:600;">Browse Consumers</a></li>
+        </ul>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private int _pagesCount;
+    private int _categoriesCount;
+    private int _usersCount;
+    private int _consumersCount;
+    private int _partnersCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var token = await CurrentAdmin.GetAccessTokenAsync();
+        if (token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        var pagesTask = Api.GetPagesAsync(token, pageSize: 1);
+        var categoriesTask = Api.GetNDISSupportCategoriesAsync(token, pageSize: 1);
+        var usersTask = Api.GetUsersAsync(token, pageSize: 1);
+        var consumersTask = Api.GetConsumersAsync(token, pageSize: 1);
+        var partnersTask = Api.GetPartnersAsync(token, pageSize: 1);
+
+        await Task.WhenAll(pagesTask, categoriesTask, usersTask, consumersTask, partnersTask);
+
+        _pagesCount = pagesTask.Result.TotalCount;
+        _categoriesCount = categoriesTask.Result.TotalCount;
+        _usersCount = usersTask.Result.TotalCount;
+        _consumersCount = consumersTask.Result.TotalCount;
+        _partnersCount = partnersTask.Result.TotalCount;
+
+        _loading = false;
+    }
+}

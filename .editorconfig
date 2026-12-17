@@ -1,0 +1,13 @@
+root = true
+
+# Solution-wide analyzer configuration.
+[*.cs]
+
+# IDE0005: Remove unnecessary using directives.
+# Reported as a build warning (requires EnforceCodeStyleInBuild + GenerateDocumentationFile,
+# both set in Directory.Build.props). Fixable with: dotnet format analyzers --diagnostics IDE0005
+dotnet_diagnostic.IDE0005.severity = warning
+
+# EF Core generated migrations: don't flag their usings.
+[**/Migrations/*.cs]
+dotnet_diagnostic.IDE0005.severity = none

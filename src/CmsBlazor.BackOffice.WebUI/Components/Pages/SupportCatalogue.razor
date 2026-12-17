@@ -1,0 +1,256 @@
+@page "/support-catalogue"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Models
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Support Catalogue - CmsBlazor Admin</PageTitle>
+
+<h2 class="section-title">NDIS Support Catalogue</h2>
+
+<div class="card" style="margin-bottom:1.25rem;">
+    <div style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:end;">
+        <div class="form-field" style="flex:1; min-width:220px;">
+            <label>Search (item name)</label>
+            <input @bind="_searchTerm" placeholder="e.g. Assistance with..." />
+        </div>
+        <div class="form-field">
+            <label>Category</label>
+            <NDISCategoryDropdown Categories="_categories" SelectedCategoryId="_selectedCategoryId"
+                                  SelectedCategoryIdChanged="OnCategorySelectedAsync" />
+        </div>
+        <div class="form-field">
+            <label>Registration group</label>
+            <select @bind="_selectedGroupId" @bind:after="ReloadAsync">
+                <option value="">All groups</option>
+                @foreach (var group in _groups)
+                {
+                    <option value="@group.Id">@group.RegistrationGroupNumber - @group.RegistrationGroupName</option>
+                }
+            </select>
+        </div>
+        <button type="button" class="btn btn-primary" @onclick="ReloadAsync">Search</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_items.Count == 0)
+{
+    <div class="card"><div class="empty-state">No support items found.</div></div>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Item #</th>
+                <th>Name</th>
+                <th>Category</th>
+                <th>Registration group</th>
+                <th>Unit</th>
+                <th>Type</th>
+                <th>Start</th>
+                <th>End</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in _items)
+            {
+                <tr>
+                    <td>@item.SupportItemNumber</td>
+                    <td>@item.SupportItemName</td>
+                    <td>@CategoryName(item.NDISSupportCategoryId)</td>
+                    <td>@GroupName(item.NDISRegistrationGroupId)</td>
+                    <td>@item.Unit</td>
+                    <td>@item.Type</td>
+                    <td>@AppFormat.Date(item.StartDate)</td>
+                    <td>@AppFormat.Date(item.EndDate)</td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => TogglePricesAsync(item)">
+                            @(_expandedItemId == item.Id ? "Hide prices" : "Prices")
+                        </button>
+                    </td>
+                </tr>
+                @if (_expandedItemId == item.Id)
+                {
+                    <tr>
+                        <td colspan="9">
+                            @if (_pricesLoading)
+                            {
+                                <p style="margin:0.5rem 0;">Loading prices...</p>
+                            }
+                            else if (_prices.Count == 0)
+                            {
+                                <p style="margin:0.5rem 0; color:var(--text-muted);">No prices set.</p>
+                            }
+                            else
+                            {
+                                <div style="display:flex; gap:1.25rem; flex-wrap:wrap; padding:0.5rem 0;">
+                                    @foreach (var price in _prices.OrderBy(p => p.Jurisdiction))
+                                    {
+                                        <div style="min-width:90px;">
+                                            <div style="font-size:0.75rem; color:var(--text-muted);">@price.Jurisdiction</div>
+                                            <div>@AppFormat.Money(price.PriceLimit)</div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1rem;">
+        <span style="color:var(--text-muted); font-size:0.85rem;">
+            Page @_pageNumber of @TotalPages (@_totalFilteredCount item(s))
+        </span>
+        <div>
+            <button class="btn btn-secondary btn-sm" disabled="@(_pageNumber <= 1)" @onclick="PreviousPageAsync">Previous</button>
+            <button class="btn btn-secondary btn-sm" disabled="@(_pageNumber >= TotalPages)" @onclick="NextPageAsync">Next</button>
+        </div>
+    </div>
+}
+
+@code {
+    private const int PageSize = 25;
+
+    private bool _loading = true;
+    private bool _pricesLoading;
+    private List<NDISSupportItemDto> _items = [];
+    private List<NDISSupportCategoryDto> _categories = [];
+    private List<NDISRegistrationGroupDto> _groups = [];
+    private List<NDISSupportItemPriceDto> _prices = [];
+    private Guid? _expandedItemId;
+    private string? _token;
+    private string? _error;
+    private string _searchTerm = string.Empty;
+    private Guid? _selectedCategoryId;
+    private string _selectedGroupId = string.Empty;
+    private int _pageNumber = 1;
+    private int _totalFilteredCount;
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(_totalFilteredCount / (double)PageSize));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        var categoriesResult = await Api.GetNDISSupportCategoriesAsync(_token, pageSize: 200);
+        _categories = categoriesResult.Items.OrderBy(c => c.SupportCategoryNumber).ToList();
+
+        var groupsResult = await Api.GetNDISRegistrationGroupsAsync(_token);
+        _groups = groupsResult.Items.OrderBy(g => g.RegistrationGroupNumber).ToList();
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var groupId = Guid.TryParse(_selectedGroupId, out var gid) ? gid : (Guid?)null;
+            var result = await Api.GetNDISSupportItemsAsync(
+                _token!,
+                pageNumber: _pageNumber,
+                pageSize: PageSize,
+                searchTerm: string.IsNullOrWhiteSpace(_searchTerm) ? null : _searchTerm,
+                ndisSupportCategoryId: _selectedCategoryId,
+                ndisRegistrationGroupId: groupId);
+            _items = result.Items;
+            _totalFilteredCount = result.TotalFilteredCount;
+            _error = null;
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Failed to load support items ({ex.StatusCode}): {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        _pageNumber = 1;
+        _expandedItemId = null;
+        await LoadAsync();
+    }
+
+    private async Task OnCategorySelectedAsync(Guid? categoryId)
+    {
+        _selectedCategoryId = categoryId;
+        await ReloadAsync();
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (_pageNumber > 1)
+        {
+            _pageNumber--;
+            _expandedItemId = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (_pageNumber < TotalPages)
+        {
+            _pageNumber++;
+            _expandedItemId = null;
+            await LoadAsync();
+        }
+    }
+
+    private async Task TogglePricesAsync(NDISSupportItemDto item)
+    {
+        if (_expandedItemId == item.Id)
+        {
+            _expandedItemId = null;
+            return;
+        }
+
+        _expandedItemId = item.Id;
+        _pricesLoading = true;
+        _prices = [];
+        try
+        {
+            var result = await Api.GetNDISSupportItemPricesAsync(_token!, item.Id);
+            _prices = result.Items;
+        }
+        finally
+        {
+            _pricesLoading = false;
+        }
+    }
+
+    private string CategoryName(Guid id) =>
+        _categories.FirstOrDefault(c => c.Id == id) is { } category
+            ? $"{category.SupportCategoryNumber} - {category.SupportCategoryName}"
+            : "-";
+
+    private string GroupName(Guid id) =>
+        _groups.FirstOrDefault(g => g.Id == id) is { } group
+            ? $"{group.RegistrationGroupNumber} - {group.RegistrationGroupName}"
+            : "-";
+}

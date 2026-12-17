@@ -1,0 +1,30 @@
+# One phase of pipelines/deploy-container-apps.sh (check | migrate | apps) as an Azure CLI step.
+# Only names, the registry and the tag are passed: each Container App keeps its own settings and
+# secrets, configured on the app in Azure.
+parameters:
+- name: phase
+  type: string
+  values: [check, migrate, apps]
+- name: displayName
+  type: string
+
+steps:
+- task: AzureCLI@2
+  displayName: ${{ parameters.displayName }}
+  inputs:
+    azureSubscription: $(azureServiceConnection)
+    scriptType: bash
+    scriptLocation: scriptPath
+    scriptPath: pipelines/deploy-container-apps.sh
+    arguments: ${{ parameters.phase }}
+  env:
+    RESOURCE_GROUP: $(containerAppsResourceGroup)
+    CONTAINER_REGISTRY: $(containerRegistry)
+    IMAGE_REPOSITORY: $(imageRepository)
+    IMAGE_TAG: $(tag)
+    IDENTITY_API_APP: $(identityApiContainerApp)
+    BACKOFFICE_API_APP: $(backOfficeApiContainerApp)
+    PUBLICSITE_API_APP: $(publicSiteApiContainerApp)
+    BACKOFFICE_WEBUI_APP: $(backOfficeWebUiContainerApp)
+    PUBLICSITE_WEBUI_APP: $(publicSiteWebUiContainerApp)
+    MIGRATION_JOB: $(migrationContainerAppJob)

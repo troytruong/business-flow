@@ -1,0 +1,453 @@
+@page "/budget"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Models
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>My Budget - CmsBlazor Admin</PageTitle>
+
+@* Every back-office account owns a budget of money -- a balance per real currency its owner has
+   added (any active one, never credits; an empty one can be removed again, keeping its history) --
+   and only its owner deposits into it. A deposit is money paid in from outside the system
+   with one of the owner's own payment methods; it counts once an administrator completes it. Every
+   movement in or out is in the history, each naming its transaction. *@
+<h2 class="section-title">My Budget</h2>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success">@_success</div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_budget is null)
+{
+    <div class="card"><div class="empty-state">Your budget couldn't be loaded.</div></div>
+}
+else
+{
+    <div class="card" style="margin-bottom:1rem;">
+        <h3 style="margin-top:0;">Balances</h3>
+        @if (_budget.Balances.Count == 0)
+        {
+            <p style="color:var(--text-muted);margin-top:0;">Your budget holds no currencies yet -- add one to deposit into it.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr><th>Currency</th><th>Balance</th><th>Held</th><th>Available</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var balance in _budget.Balances)
+                    {
+                        <tr>
+                            <td>@balance.CurrencyCode@(balance.CurrencyIsActive ? "" : " (inactive)")</td>
+                            <td>@Price(balance.Balance, balance.CurrencyCode)</td>
+                            <td>@Price(balance.Reserved, balance.CurrencyCode)</td>
+                            <td><strong>@Price(balance.Available, balance.CurrencyCode)</strong></td>
+                            <td>
+                                @if (balance.CanRemove)
+                                {
+                                    <button class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => RemoveCurrencyAsync(balance)">Remove</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p style="color:var(--text-muted);font-size:0.85rem;">Held is promised to your pending sales. A currency can be removed once it's empty -- its history stays.</p>
+        }
+        @{
+            var addable = _currencies.Where(c => _budget.Balances.All(b => b.CurrencyCode != c.Code)).ToList();
+        }
+        @if (addable.Count > 0)
+        {
+            <div class="form-field">
+                <label>Add a currency</label>
+                <select @bind="_addCurrency">
+                    @foreach (var currency in addable)
+                    {
+                        <option value="@currency.Code">@currency.Code - @currency.Name</option>
+                    }
+                </select>
+            </div>
+            <button class="btn btn-secondary" disabled="@_saving" @onclick="AddCurrencyAsync">Add currency</button>
+        }
+    </div>
+
+    <div class="card" style="margin-bottom:1rem;">
+        <h3 style="margin-top:0;">Deposit</h3>
+        @{
+            var payable = _paymentMethods.Where(m => m.Status == "Active" && m.PaymentType != "CreditPoint").ToList();
+            var depositable = _budget.Balances.Where(b => b.CurrencyIsActive).ToList();
+        }
+        @if (depositable.Count == 0)
+        {
+            <p style="color:var(--text-muted);margin-bottom:0;">Add a currency to your budget to deposit into it.</p>
+        }
+        else if (payable.Count == 0)
+        {
+            <p style="color:var(--text-muted);margin-bottom:0;">Add a payment method below to deposit into your budget.</p>
+        }
+        else
+        {
+            <div class="form-field">
+                <label>Currency</label>
+                <select @bind="_depositCurrency">
+                    @foreach (var balance in depositable)
+                    {
+                        <option value="@balance.CurrencyCode">@balance.CurrencyCode</option>
+                    }
+                </select>
+            </div>
+            <div class="form-field"><label>Amount</label><input type="number" min="0.01" step="0.01" @bind="_depositAmount" /></div>
+            <div class="form-field">
+                <label>Pay with</label>
+                <select @bind="_depositMethodId">
+                    @foreach (var method in payable)
+                    {
+                        <option value="@method.Id">@method.DisplayName (@method.PaymentType)</option>
+                    }
+                </select>
+            </div>
+            <button class="btn btn-primary" disabled="@_saving" @onclick="DepositAsync">Create pending deposit</button>
+            <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:0;">
+                The money counts once an administrator completes the deposit, confirming it arrived.
+            </p>
+        }
+    </div>
+
+    <div class="card" style="margin-bottom:1rem;">
+        <h3 style="margin-top:0;">My deposits</h3>
+        @if (_deposits.Count == 0)
+        {
+            <p style="color:var(--text-muted);margin:0;">No deposits yet.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr><th>Date</th><th>Amount</th><th>Paid with</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var deposit in _deposits)
+                    {
+                        <tr>
+                            <td>@AppFormat.DateTime(deposit.CreatedDate)</td>
+                            <td>@Price(deposit.Amount, deposit.CurrencyCode ?? string.Empty)</td>
+                            <td>@(deposit.PaymentType ?? "-")</td>
+                            <td><span class="badge @(deposit.Status == "Completed" ? "badge-success" : "badge-muted")">@deposit.Status</span></td>
+                            <td>
+                                @if (deposit.Status is "Pending" or "Processing")
+                                {
+                                    <button class="btn btn-secondary btn-sm" disabled="@_saving" @onclick='() => MoveDepositAsync(deposit, "Completed")'>Mark Completed</button>
+                                    <button class="btn btn-secondary btn-sm" disabled="@_saving" @onclick='() => MoveDepositAsync(deposit, "Cancelled")'>Cancel</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="card" style="margin-bottom:1rem;">
+        <h3 style="margin-top:0;">My payment methods</h3>
+        @if (_paymentMethods.Count == 0)
+        {
+            <p style="color:var(--text-muted);margin-top:0;">None yet.</p>
+        }
+        else
+        {
+            <ul style="margin-top:0;padding-left:1.25rem;">
+                @foreach (var method in _paymentMethods)
+                {
+                    <li>
+                        @method.DisplayName (@method.PaymentType)@(method.Status == "Active" ? "" : " - inactive")
+                        <button class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => RemoveMethodAsync(method)">Remove</button>
+                    </li>
+                }
+            </ul>
+        }
+        <div class="form-field">
+            <label>Type</label>
+            <select @bind="_newMethodType">
+                <option value="BankTransfer">Bank transfer</option>
+                <option value="CreditCard">Credit card</option>
+                <option value="Cash">Cash</option>
+            </select>
+        </div>
+        <div class="form-field"><label>Label</label><input @bind="_newMethodName" placeholder="e.g. Company account" /></div>
+        <button class="btn btn-secondary" disabled="@_saving" @onclick="AddMethodAsync">Add payment method</button>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">History</h3>
+        @if (_history.Count == 0)
+        {
+            <p style="color:var(--text-muted);margin:0;">No money has moved in or out yet.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr><th>Date</th><th>Currency</th><th>In / out</th><th>Amount</th><th>Balance after</th><th>Reason</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in _history)
+                    {
+                        <tr>
+                            <td>@AppFormat.DateTime(entry.ChangedDate)</td>
+                            <td>@entry.CurrencyCode</td>
+                            <td>@(entry.TransactionType == "Incoming" ? "In" : "Out")</td>
+                            <td>@Price(entry.Amount, entry.CurrencyCode)</td>
+                            <td>@Price(entry.BalanceAfter, entry.CurrencyCode)</td>
+                            <td>@entry.Reason</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _saving;
+    private string? _token;
+    private string? _error;
+    private string? _success;
+
+    private BudgetDto? _budget;
+    private List<TransactionDto> _deposits = [];
+    private List<PaymentMethodDto> _paymentMethods = [];
+    private List<BudgetHistoryDto> _history = [];
+    private List<CurrencyDto> _currencies = [];
+
+    private string _addCurrency = string.Empty;
+
+    private string _depositCurrency = string.Empty;
+    private decimal _depositAmount;
+    private Guid _depositMethodId;
+
+    private string _newMethodType = "BankTransfer";
+    private string _newMethodName = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync()
+    {
+        _budget = await Api.GetMyBudgetAsync(_token!);
+        _deposits = await Api.GetMyBudgetDepositsAsync(_token!);
+        _history = await Api.GetMyBudgetHistoryAsync(_token!);
+        _currencies = await Api.GetBudgetCurrenciesAsync(_token!);
+        await LoadMethodsAsync();
+        SyncCurrencySelections();
+    }
+
+    // Keeps both pickers on something they can still offer after the budget changes.
+    private void SyncCurrencySelections()
+    {
+        var balances = _budget?.Balances ?? [];
+        if (balances.All(b => b.CurrencyCode != _depositCurrency || !b.CurrencyIsActive))
+        {
+            _depositCurrency = balances.FirstOrDefault(b => b.CurrencyIsActive)?.CurrencyCode ?? string.Empty;
+        }
+
+        var addable = _currencies.Where(c => balances.All(b => b.CurrencyCode != c.Code)).ToList();
+        if (addable.All(c => c.Code != _addCurrency))
+        {
+            _addCurrency = addable.FirstOrDefault()?.Code ?? string.Empty;
+        }
+    }
+
+    private async Task LoadMethodsAsync()
+    {
+        _paymentMethods = await Api.GetMyBudgetPaymentMethodsAsync(_token!);
+        if (_paymentMethods.All(m => m.Id != _depositMethodId || m.Status != "Active"))
+        {
+            _depositMethodId = _paymentMethods.FirstOrDefault(m => m.Status == "Active" && m.PaymentType != "CreditPoint")?.Id ?? Guid.Empty;
+        }
+    }
+
+    private static string Price(decimal amount, string currencyCode) => AppFormat.Price(amount, null, currencyCode);
+
+    private void ClearMessages()
+    {
+        _error = null;
+        _success = null;
+    }
+
+    private async Task AddCurrencyAsync()
+    {
+        ClearMessages();
+        if (string.IsNullOrEmpty(_addCurrency))
+        {
+            _error = "Choose a currency to add.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var added = _addCurrency;
+            _budget = await Api.AddMyBudgetCurrencyAsync(_token!, added) ?? _budget;
+            _success = $"{added} added to your budget.";
+            _depositCurrency = added;
+            SyncCurrencySelections();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Adding the currency failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RemoveCurrencyAsync(BudgetBalanceDto balance)
+    {
+        ClearMessages();
+        _saving = true;
+        try
+        {
+            await Api.RemoveMyBudgetCurrencyAsync(_token!, balance.CurrencyCode);
+            _success = $"{balance.CurrencyCode} removed from your budget. Its history stays below.";
+            _budget = await Api.GetMyBudgetAsync(_token!) ?? _budget;
+            SyncCurrencySelections();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Removing {balance.CurrencyCode} failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DepositAsync()
+    {
+        ClearMessages();
+        if (_depositAmount <= 0)
+        {
+            _error = "Amount must be greater than zero.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await Api.CreateBudgetDepositAsync(_token!, new CreateBudgetDepositRequestDto
+            {
+                CurrencyCode = _depositCurrency,
+                Amount = _depositAmount,
+                PaymentMethodId = _depositMethodId
+            });
+            _success = $"Deposit of {Price(_depositAmount, _depositCurrency)} created. It counts once an administrator completes it.";
+            _depositAmount = 0m;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Deposit failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    // Completing or cancelling is an administrator's call; anyone else is told so.
+    private async Task MoveDepositAsync(TransactionDto deposit, string status)
+    {
+        ClearMessages();
+        _saving = true;
+        try
+        {
+            await Api.UpdateTransactionStatusAsync(_token!, deposit.Id, status);
+            _success = status == "Completed" ? "Deposit completed -- the money is in your budget." : "Deposit cancelled.";
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex) when (ex.StatusCode == 403)
+        {
+            _error = "Only an administrator can complete or cancel a deposit.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Updating the deposit failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task AddMethodAsync()
+    {
+        ClearMessages();
+        if (string.IsNullOrWhiteSpace(_newMethodName))
+        {
+            _error = "Give the payment method a label.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await Api.CreateMyBudgetPaymentMethodAsync(_token!, _newMethodType, _newMethodName.Trim());
+            _success = "Payment method added.";
+            _newMethodName = string.Empty;
+            await LoadMethodsAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Adding the payment method failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task RemoveMethodAsync(PaymentMethodDto method)
+    {
+        ClearMessages();
+        _saving = true;
+        try
+        {
+            await Api.DeleteMyBudgetPaymentMethodAsync(_token!, method.Id);
+            _success = $"Removed {method.DisplayName}.";
+            await LoadMethodsAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Removing the payment method failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

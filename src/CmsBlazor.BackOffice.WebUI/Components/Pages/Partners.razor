@@ -1,0 +1,233 @@
+@page "/partners"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Models
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Partners - CmsBlazor Admin</PageTitle>
+
+<div class="page-header">
+    <h2 class="section-title" style="margin:0;">Partners</h2>
+    <button class="btn btn-primary" @onclick="StartCreate">+ New Partner</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_revealedCredential is not null)
+{
+    <div class="card" style="margin-bottom:1.25rem;border:1px solid var(--gold);">
+        <h3 style="margin-top:0;">One-time credential reveal -- save this now</h3>
+        <p style="color:var(--text-muted);font-size:0.85rem;">This is shown once and cannot be retrieved again. The partner needs all three values to call <code>POST /api/partner/token</code>.</p>
+        <div class="form-field"><label>PartnerId</label><input readonly value="@_revealedCredential.PartnerId" /></div>
+        <div class="form-field"><label>PartnerSignature</label><textarea readonly rows="3">@_revealedCredential.PartnerSignature</textarea></div>
+        <div class="form-field"><label>PublicKeyPem</label><textarea readonly rows="6">@_revealedCredential.PublicKeyPem</textarea></div>
+        <button class="btn btn-secondary" @onclick="() => _revealedCredential = null">Close</button>
+    </div>
+}
+
+@if (_creating)
+{
+    <div class="card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-top:0;">New Partner</h3>
+        <div class="form-field"><label>PartnerId</label><input @bind="_newPartnerId" placeholder="e.g. some-integration" /></div>
+        <div class="form-field"><label>Name</label><input @bind="_newName" /></div>
+        <div class="form-field"><label>Scopes (space-delimited)</label><input @bind="_newScopes" placeholder="backoffice.auth.login publicsite.auth.register publicsite.auth.login" /></div>
+        <div class="form-field"><label>Partner secret</label><input @bind="_newSecret" placeholder="a secret only this partner and the server see" /></div>
+        <button class="btn btn-primary" @onclick="CreateAsync">Create</button>
+        <button class="btn btn-secondary" @onclick="() => _creating = false">Cancel</button>
+    </div>
+}
+
+@if (_rotating is not null)
+{
+    <div class="card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-top:0;">Rotate secret for "@_rotating.PartnerId"</h3>
+        <p style="color:var(--text-muted);font-size:0.85rem;">Immediately invalidates the partner's current credential.</p>
+        <div class="form-field"><label>New partner secret</label><input @bind="_rotateSecret" /></div>
+        <button class="btn btn-primary" @onclick="RotateAsync">Rotate</button>
+        <button class="btn btn-secondary" @onclick="() => _rotating = null">Cancel</button>
+    </div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_partners.Count == 0)
+{
+    <div class="card"><div class="empty-state">No partners yet.</div></div>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>PartnerId</th>
+                <th>Name</th>
+                <th>Scopes</th>
+                <th>Status</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var partner in _partners)
+            {
+                <tr>
+                    <td>@partner.PartnerId</td>
+                    <td>@partner.Name</td>
+                    <td style="font-size:0.8rem;color:var(--text-muted);">@partner.Scopes</td>
+                    <td><span class="badge @(partner.IsActive ? "badge-success" : "badge-muted")">@(partner.IsActive ? "Active" : "Inactive")</span></td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => StartRotate(partner)">Rotate</button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => ToggleStatusAsync(partner)">@(partner.IsActive ? "Deactivate" : "Activate")</button>
+                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(partner)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool _loading = true;
+    private List<PartnerDto> _partners = [];
+    private string? _token;
+    private string? _error;
+    private PartnerCredentialDto? _revealedCredential;
+
+    private bool _creating;
+    private string _newPartnerId = string.Empty;
+    private string _newName = string.Empty;
+    private string _newScopes = string.Empty;
+    private string _newSecret = string.Empty;
+
+    private PartnerDto? _rotating;
+    private string _rotateSecret = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetPartnersAsync(_token!, pageSize: 100);
+        _partners = result.Items;
+        _loading = false;
+    }
+
+    private void StartCreate()
+    {
+        _creating = true;
+        _newPartnerId = string.Empty;
+        _newName = string.Empty;
+        _newScopes = string.Empty;
+        _newSecret = string.Empty;
+        _error = null;
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await Api.CreatePartnerAsync(_token, new CreatePartnerRequestDto
+            {
+                PartnerId = _newPartnerId,
+                Name = _newName,
+                Scopes = _newScopes,
+                PartnerSecret = _newSecret
+            });
+            _revealedCredential = result;
+            _creating = false;
+            _error = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Create failed ({ex.StatusCode}): {ex.Message}";
+        }
+    }
+
+    private void StartRotate(PartnerDto partner)
+    {
+        _rotating = partner;
+        _rotateSecret = string.Empty;
+        _error = null;
+    }
+
+    private async Task RotateAsync()
+    {
+        if (_token is null || _rotating is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await Api.RotatePartnerSecretAsync(_token, _rotating.PartnerId, new RotatePartnerSecretRequestDto { PartnerSecret = _rotateSecret });
+            _revealedCredential = result;
+            _rotating = null;
+            _error = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Rotate failed ({ex.StatusCode}): {ex.Message}";
+        }
+    }
+
+    private async Task ToggleStatusAsync(PartnerDto partner)
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.SetPartnerStatusAsync(_token, partner.PartnerId, !partner.IsActive);
+            _error = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Status change failed ({ex.StatusCode}): {ex.Message}";
+        }
+    }
+
+    private async Task DeleteAsync(PartnerDto partner)
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.DeletePartnerAsync(_token, partner.PartnerId);
+            _error = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Delete failed ({ex.StatusCode}): {ex.Message}";
+        }
+    }
+}

@@ -1,0 +1,63 @@
+@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@using CmsBlazor.PublicSite.WebUI.Services
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Nav
+
+<div class="app-shell">
+    <header class="app-header">
+        <div class="brand">
+            <span class="brand-icon">🧮</span>
+            <span>NDIS Pricing Tool</span>
+        </div>
+        <AuthorizeView>
+            <Authorized>
+                <div class="user-menu">
+                    <span>@context.User.FindFirst(ConsumerClaimTypes.DisplayName)?.Value</span>
+                    <a href="/profile">Profile</a>
+                    <a href="/change-password">Change password</a>
+                    <form method="post" action="/account/logout">
+                        <button type="submit">Log out</button>
+                    </form>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </header>
+
+    <div class="app-body">
+        <nav class="app-sidebar">
+            <NavItem Href="/" Icon="🏠">Dashboard</NavItem>
+            <NavItem Href="/estimate-tool" Icon="🛠️">Estimate Tool</NavItem>
+            <NavItem Href="/estimates" Icon="🧾">My Estimates</NavItem>
+            <NavItem Href="/credits" Icon="🪙">Buy Credits</NavItem>
+            <NavItem Href="/useful-links" Icon="🔗">Useful Links</NavItem>
+            <NavItem Href="/help" Icon="❓">Help</NavItem>
+        </nav>
+
+        <main class="app-main">
+            @Body
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    // Every real app page uses this layout, so this is the one place that can catch a consumer
+    // who navigates elsewhere instead of following the post-login redirect to /change-password
+    // (see AccountEndpoints.SignInAsync / ConsumerClaimTypes.MustChangePassword). /change-password
+    // itself uses AuthLayout, never this one, so there's no redirect loop to guard against.
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        var mustChangePassword = state.User.FindFirst(ConsumerClaimTypes.MustChangePassword)?.Value == "true";
+        if (mustChangePassword)
+        {
+            Nav.NavigateTo("/change-password");
+        }
+    }
+}

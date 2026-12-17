@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>You've been invited to view an estimate</title>
+<style>
+  body {
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: #1f2933;
+    margin: 0;
+    padding: 0;
+    background: #f4f6f8;
+  }
+  .container {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 32px 24px;
+  }
+  .card {
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 32px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 8px 0;
+    color: #1f2933;
+  }
+  p {
+    font-size: 14px;
+    color: #52606d;
+    margin: 0 0 20px 0;
+    text-align: left;
+  }
+  .btn {
+    display: inline-block;
+    background: #2952d6;
+    color: #ffffff !important;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 12px 24px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+  }
+  .footer {
+    text-align: center;
+    color: #9aa5b1;
+    font-size: 11px;
+    margin-top: 16px;
+  }
+  .decline-link {
+    color: #7b8794;
+    font-size: 12px;
+    text-decoration: underline;
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>You've been invited to view an estimate</h1>
+      <p>{{OWNER_NAME}} shared an NDIS pricing estimate with you on the NDIS Pricing Tool. Create a free account with this same email address ({{CONSUMER_EMAIL}}) to view it.</p>
+      <a class="btn" href="{{REGISTER_URL}}">Create your account</a>
+      <p>If you weren't expecting this, or don't want to be part of this estimate, <a class="decline-link" href="{{DECLINE_URL}}">remove yourself from it</a> instead -- no account needed.</p>
+    </div>
+    <div class="footer">NDIS Pricing Tool</div>
+  </div>
+</body>
+</html>

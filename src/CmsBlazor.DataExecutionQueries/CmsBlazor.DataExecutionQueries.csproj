@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\CmsBlazor.Core\CmsBlazor.Core.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Database.Cms\CmsBlazor.Database.Cms.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Database.BackOfficeIdentity\CmsBlazor.Database.BackOfficeIdentity.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Database.ConsumerIdentity\CmsBlazor.Database.ConsumerIdentity.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Security\CmsBlazor.Security.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+</Project>

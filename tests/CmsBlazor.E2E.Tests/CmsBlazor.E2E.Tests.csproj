@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Testcontainers" Version="4.13.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <!-- Only FunctionTestFixture/its tests need these; everything else in this
+       project talks to the APIs purely over HTTP (see E2EFixture's class comment) and never
+       references application code directly. BusinessCommands transitively brings in
+       DataExecutionQueries/Storage/Database.*/Security/Integration.*; BackOffice.Security and
+       PublicSite.Security are added explicitly since BusinessCommands doesn't depend on either
+       (see CLAUDE.md's layer-direction rule), since the fixture needs both IIdentityContext
+       implementations (BackOfficeIdentityContext, ConsumerIdentityContext). -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/CmsBlazor.BusinessCommands/CmsBlazor.BusinessCommands.csproj" />
+    <ProjectReference Include="../../src/CmsBlazor.BackOffice.Security/CmsBlazor.BackOffice.Security.csproj" />
+    <ProjectReference Include="../../src/CmsBlazor.PublicSite.Security/CmsBlazor.PublicSite.Security.csproj" />
+  </ItemGroup>
+
+</Project>

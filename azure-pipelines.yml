@@ -1,0 +1,125 @@
+# Build: build and push every image defined in docker-compose.yml (the 3 API hosts, the 2 Blazor
+# WebUIs, and the one-shot EF Core migration job) to Azure Container Registry.
+# Deploy (main only, after the approval on the cmsblazor-production Environment): each project's
+# image into its own EXISTING Azure Container App, after the existing migration Container Apps Job
+# has run this build's migrate image -- see pipelines/deploy-container-apps.sh and README,
+# "Deploying to Azure".
+# https://docs.microsoft.com/azure/devops/pipelines/languages/docker
+
+trigger:
+- main
+
+resources:
+- repo: self
+
+variables:
+  # Container registry service connection established during pipeline creation -- a Docker
+  # Registry-type connection pointed at the ACR login server below (ACR authenticates fine as a
+  # plain Docker registry, so this is reused as-is rather than switching to an Azure Resource
+  # Manager-type connection).
+  dockerRegistryServiceConnection: '6a290c9a-1732-447e-b590-34207d4d1053'
+  containerRegistry: 'sdcasemanagement-g0btb5dmemfuftge.azurecr.io'
+  # Common namespace prefix in ACR -- each service below is pushed as
+  # $(containerRegistry)/$(imageRepository)/<service-name>:$(tag).
+  imageRepository: 'portalsdcasemanagement'
+  tag: '$(Build.BuildId)'
+
+  # Agent VM image name
+  vmImageName: 'ubuntu-latest'
+
+  # ---- Deploy: the existing Azure Container Apps, one per project ----
+  # Azure Resource Manager service connection the Deploy stage runs az with. Its principal needs
+  # Contributor (or Container Apps Contributor) on the resource group below.
+  azureServiceConnection: 'portal-sdcasemanagement-asc'
+  # FILL IN: the resource group holding the apps and the job, and their names. Each app keeps its
+  # own settings, secrets, ingress and scale -- the deploy only changes its image -- and must already
+  # have a registry login for $(containerRegistry).
+  containerAppsResourceGroup: 'sdcasemanagement'
+  identityApiContainerApp: 'identity-api-app'       # <- identity-api image
+  backOfficeApiContainerApp: 'back-office-api-app'     # <- backoffice-api image
+  publicSiteApiContainerApp: 'public-site-api-app'     # <- publicsite-api image
+  backOfficeWebUiContainerApp: 'back-office-portal-app'   # <- backoffice-webui image
+  publicSiteWebUiContainerApp: 'public-site-portal-app'   # <- publicsite-webui image
+  # A Container Apps Job holding the three connection strings (ConnectionStrings__PostgresConnection,
+  # __BackOfficeIdentityConnection, __ConsumerIdentityConnection) <- migrate image, run before the apps.
+  migrationContainerAppJob: 'migration-db-app-job'
+
+stages:
+- stage: Build
+  displayName: Build and push stage
+  jobs:
+  - job: Build
+    displayName: Build
+    pool:
+      vmImage: $(vmImageName)
+    steps:
+    - task: Docker@2
+      displayName: Log in to Azure Container Registry
+      inputs:
+        command: login
+        containerRegistry: $(dockerRegistryServiceConnection)
+
+    # docker-compose.yml owns every service's build context/Dockerfile; docker-compose.ci.yml
+    # (repo root, CI-only) layers on the registry-qualified image name each service is built/
+    # pushed under, without touching docker-compose.yml itself -- see that file's own comment for
+    # why (E2EFixture.cs and the up-cmsblazor/run-cmsblazor skills depend on its default,
+    # unqualified image names for local dev and the E2E suite).
+    - script: |
+        set -e
+        docker compose -f docker-compose.yml -f docker-compose.ci.yml build \
+          migrate backoffice-api publicsite-api identity-api publicsite-webui backoffice-webui
+      displayName: Build service images (docker-compose.yml)
+      env:
+        CONTAINER_REGISTRY: $(containerRegistry)
+        IMAGE_REPOSITORY: $(imageRepository)
+        TAG: $(tag)
+
+    - script: |
+        set -e
+        docker compose -f docker-compose.yml -f docker-compose.ci.yml push \
+          migrate backoffice-api publicsite-api identity-api publicsite-webui backoffice-webui
+      displayName: Push service images to container registry
+      env:
+        CONTAINER_REGISTRY: $(containerRegistry)
+        IMAGE_REPOSITORY: $(imageRepository)
+        TAG: $(tag)
+
+    - task: Docker@2
+      displayName: Log out of Azure Container Registry
+      condition: always()
+      inputs:
+        command: logout
+        containerRegistry: $(dockerRegistryServiceConnection)
+
+# The approval gate is a check on the cmsblazor-production Environment (Pipelines > Environments).
+- stage: Deploy
+  displayName: Deploy to the Azure Container Apps
+  dependsOn: Build
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+  jobs:
+  - deployment: Deploy
+    displayName: Deploy every project to its own container app
+    pool:
+      vmImage: $(vmImageName)
+    environment: cmsblazor-production
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          # A deployment job doesn't check out the repo by itself -- the deploy script is in it.
+          - checkout: self
+
+          - template: pipelines/deploy-container-apps.yml
+            parameters:
+              phase: check
+              displayName: Check the container apps and the migration job
+
+          - template: pipelines/deploy-container-apps.yml
+            parameters:
+              phase: migrate
+              displayName: Run database migrations
+
+          - template: pipelines/deploy-container-apps.yml
+            parameters:
+              phase: apps
+              displayName: Update each container app to this build's image

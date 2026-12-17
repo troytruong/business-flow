@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- JwtSecurityTokenHandler, to read (not validate: these are our own just-issued tokens
+         from a call this app trusts) the consumer JWT's claims for display and to attach as a
+         Bearer header on PublicSite.WebApi calls. -->
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.22.0" />
+    <!-- EstimationExportRealtimeClient's HubConnection to PublicSite.WebApi's EstimationExportHub.
+         This runs server-side (inside this Blazor Server process), not in the browser, so it's
+         a normal outbound network call from here, not subject to browser CORS/WebSocket limits. -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.12" />
+  </ItemGroup>
+
+</Project>

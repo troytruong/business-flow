@@ -1,0 +1,611 @@
+@page "/estimates/{Id:guid}"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@using CmsBlazor.PublicSite.WebUI.Models
+@using CmsBlazor.PublicSite.WebUI.Services
+@inject PublicSiteApiClient Api
+@inject CurrentConsumerAccessor CurrentConsumer
+@inject EstimationExportRealtimeClient Realtime
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Estimate Details - NDIS Pricing Tool</PageTitle>
+
+<h2 class="section-title">
+    <a href="/estimates" style="color:var(--text-muted);font-weight:400;text-decoration:none;">My Estimates</a>
+    &nbsp;/&nbsp;Estimate Details
+</h2>
+
+@if (_error is not null)
+{
+    <div class="card" style="background:#fdecea;color:#a4262c;margin-bottom:1rem;">@_error</div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_estimation is null)
+{
+    <div class="card"><div class="empty-state">This estimate wasn't found.</div></div>
+}
+else
+{
+    <div class="card" style="margin-bottom:1.5rem;">
+        @if (_estimation.IsOwner)
+        {
+            <div style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.6rem;">
+                <input type="text" value="@_aliasNameInput" @oninput="OnAliasNameInput" placeholder="Give this estimate a name (optional)"
+                       style="flex:1;font-weight:600;" />
+                <button class="btn-primary" style="width:auto;padding:0.4rem 0.8rem;"
+                        disabled="@(_savingAlias || _aliasNameInput == (_estimation.AliasName ?? string.Empty))"
+                        @onclick="SaveAliasNameAsync">
+                    @(_savingAlias ? "Saving..." : "Save")
+                </button>
+            </div>
+            @if (_aliasError is not null)
+            {
+                <div style="color:#a4262c;font-size:0.82rem;margin:-0.3rem 0 0.6rem;">@_aliasError</div>
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(_estimation.AliasName))
+        {
+            <div class="card-heading" style="margin:0 0 0.4rem;">@_estimation.AliasName</div>
+        }
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div class="card-heading" style="margin:0;">
+                @AppFormat.DateTime(_estimation.CreatedDate)
+                @if (!_estimation.IsOwner)
+                {
+                    <span style="margin-left:0.6rem;padding:0.15rem 0.55rem;border-radius:999px;font-size:0.72rem;font-weight:700;text-transform:uppercase;background:#eef0f5;color:var(--text-muted);">Shared with you</span>
+                }
+            </div>
+            <div>
+                @if (_estimation.IsOwner)
+                {
+                    <button @onclick="ToggleFavouriteAsync" title="Favourite" style="background:none;border:none;cursor:pointer;font-size:1.2rem;">
+                        @(_estimation.IsFavourite ? "⭐" : "☆")
+                    </button>
+                }
+                <button @onclick="ExportOrDownloadAsync" disabled="@_exporting"
+                        title="@ExportTitle()"
+                        style="background:none;border:none;cursor:pointer;font-size:1.1rem;margin-left:0.4rem;">
+                    @ExportIcon()
+                </button>
+                @if (_estimation.IsOwner && _export is not null)
+                {
+                    <button @onclick="RegenerateExportAsync"
+                            disabled="@(_regenerating || _export.Status is "Pending" or "Processing")"
+                            title="@(_export.Status is "Pending" or "Processing" ? "An export is already in progress" : "Regenerate PDF")"
+                            style="background:none;border:none;cursor:pointer;font-size:1.1rem;margin-left:0.4rem;">
+                        🔄
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="estimate-summary">
+            <span><strong>Total Items:</strong> @_estimation.Items.Count</span>
+            <span><strong>Total Budget:</strong> @AppFormat.Money(_estimation.Total)</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="support-item-table">
+                <thead>
+                    <tr>
+                        <th>Support Name</th>
+                        <th>State/Region</th>
+                        <th>Price</th>
+                        <th>Quantity</th>
+                        <th>Subtotal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var budgetGroup in _groupedItems)
+                    {
+                        <tr class="budget-group-row"><td colspan="5">@budgetGroup.BudgetTypeName</td></tr>
+                        @foreach (var group in budgetGroup.CategoryGroups)
+                        {
+                            <tr class="category-group-row"><td colspan="5">@group.CategoryName</td></tr>
+                            @foreach (var line in group.Lines)
+                            {
+                                <tr>
+                                    <td>
+                                        @_itemNumberToItemName.GetValueOrDefault(line.SupportItemNumber, line.SupportItemNumber)
+                                        <div style="color:var(--text-muted);font-size:0.8rem;">@line.SupportItemNumber</div>
+                                    </td>
+                                    <td>@NDISJurisdictions.Label(line.Jurisdiction)</td>
+                                    <td>@(line.PriceLimit.HasValue ? AppFormat.Money(line.PriceLimit.Value) : "Quote required")</td>
+                                    <td>@AppFormat.Quantity(line.Quantity)</td>
+                                    <td>@(line.Subtotal.HasValue ? AppFormat.Money(line.Subtotal.Value) : "—")</td>
+                                </tr>
+                            }
+                            <tr class="category-subtotal-row">
+                                <td colspan="4" style="text-align:right;">@group.CategoryName subtotal</td>
+                                <td>@AppFormat.Money(group.Subtotal)</td>
+                            </tr>
+                        }
+                        <tr class="budget-subtotal-row">
+                            <td colspan="4" style="text-align:right;">@budgetGroup.BudgetTypeName total</td>
+                            <td>@AppFormat.Money(budgetGroup.Subtotal)</td>
+                        </tr>
+                    }
+                    <tr class="total-row">
+                        <td colspan="4" style="text-align:right;">Total Budget</td>
+                        <td>@AppFormat.Money(_estimation.Total)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top:1.5rem;">
+        <div class="card-heading" style="margin-top:0;">Shared Consumers</div>
+        <p style="color:var(--text-muted);font-size:0.85rem;margin-top:-0.3rem;">
+            @(_estimation.IsOwner
+                ? "Normal Consumers you've given view access to this estimate."
+                : "Other consumers who can also view this estimate.")
+        </p>
+
+        @if (_shareError is not null)
+        {
+            <div style="background:#fdecea;color:#a4262c;border-radius:0.5rem;padding:0.5rem 0.75rem;font-size:0.85rem;margin-bottom:0.75rem;">@_shareError</div>
+        }
+
+        @if (_estimation.SharedConsumers.Count == 0)
+        {
+            <div style="color:var(--text-muted);font-size:0.85rem;">No one else has access to this estimate yet.</div>
+        }
+        else
+        {
+            <ul style="list-style:none;padding:0;margin:0 0 1rem;">
+                @foreach (var shared in _estimation.SharedConsumers)
+                {
+                    <li style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0;border-bottom:1px solid var(--card-border);">
+                        <span>
+                            @(shared.IsPending ? shared.ConsumerEmail : shared.ConsumerFullName)
+                            <span style="color:var(--text-muted);">
+                                @(shared.IsPending ? "(not yet joined)" : $"({shared.ConsumerEmail})")
+                            </span>
+                            @if (shared.IsPending)
+                            {
+                                <div style="color:var(--text-muted);font-size:0.78rem;">
+                                    @(shared.InvitedDate.HasValue ? $"Invited {AppFormat.DateTime(shared.InvitedDate.Value)}" : "Not invited yet")
+                                </div>
+                                @if (_inviteSentBySharedConsumerId.ContainsKey(shared.Id))
+                                {
+                                    <div style="color:#1a7f37;font-size:0.78rem;">✓ Email sent</div>
+                                }
+                            }
+                        </span>
+                        @if (_estimation.IsOwner)
+                        {
+                            <span style="display:flex;gap:0.75rem;align-items:center;">
+                                @if (shared.IsPending)
+                                {
+                                    <button @onclick="() => InviteSharedConsumerAsync(shared)" disabled="@_sharing"
+                                            style="background:none;border:none;cursor:pointer;color:var(--navy);font-size:0.9rem;">
+                                        @(shared.InvitedDate.HasValue ? "Resend invite" : "Send invite")
+                                    </button>
+                                }
+                                <button @onclick="() => RemoveSharedConsumerAsync(shared)" disabled="@_sharing"
+                                        style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:0.9rem;">
+                                    Remove
+                                </button>
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        @if (_estimation.IsOwner)
+        {
+            <div style="display:flex;gap:0.5rem;align-items:flex-end;">
+                <div class="form-field" style="margin-bottom:0;flex:1;">
+                    <label for="share-email">Add by email</label>
+                    <input type="email" id="share-email" @bind="_shareEmail" @bind:event="oninput" placeholder="consumer@example.com" />
+                    <small style="color:var(--text-muted);font-size:0.78rem;">If they haven't signed up yet, they'll appear below as "not yet joined" -- use Send invite to email them.</small>
+                </div>
+                <button class="btn-primary" style="width:auto;padding:0.55rem 1rem;" disabled="@(_sharing || string.IsNullOrWhiteSpace(_shareEmail))"
+                        @onclick="ShareConsumerAsync">
+                    @(_sharing ? "Adding..." : "Add")
+                </button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private bool _loading = true;
+    private EstimationDto? _estimation;
+    private List<BudgetTypeGroup> _groupedItems = [];
+    private readonly Dictionary<string, string> _itemNumberToItemName = [];
+    private EstimationExportDto? _export;
+    private string? _token;
+    private string? _error;
+    private bool _exporting;
+    private bool _regenerating;
+
+    private string _shareEmail = string.Empty;
+    private bool _sharing;
+    private string? _shareError;
+
+    private string _aliasNameInput = string.Empty;
+    private bool _savingAlias;
+    private string? _aliasError;
+
+    // Keyed by SharedConsumerId -- populated live from EstimationSharingInviteProcessor's
+    // SignalR push once the invite email actually goes out. InvitedDate (shown above) is already
+    // set synchronously from the Invite click itself; this is the async confirmation the send
+    // genuinely completed, not just that it was queued.
+    private readonly Dictionary<Guid, EstimationSharingInviteSentMessage> _inviteSentBySharedConsumerId = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentConsumer.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        _estimation = await Api.GetEstimationByIdAsync(_token, Id);
+        if (_estimation is not null)
+        {
+            _aliasNameInput = _estimation.AliasName ?? string.Empty;
+        }
+
+        if (_estimation is not null && _estimation.Items.Count > 0)
+        {
+            await BuildGroupedItemsAsync(_estimation);
+        }
+
+        if (_estimation is not null)
+        {
+            _export = await Api.GetEstimationExportAsync(_token, Id);
+        }
+
+        // Real-time push from EstimationSharingInviteProcessor -- see the field above.
+        // StartAsync is a no-op if this circuit's connection is already up (e.g. MyEstimates.razor
+        // started it before navigating here).
+        await Realtime.StartAsync(_token);
+        Realtime.InviteSent += OnInviteSentAsync;
+
+        _loading = false;
+    }
+
+    // Fired from EstimationExportRealtimeClient's HubConnection callback -- NOT on the renderer's
+    // sync context, so StateHasChanged is dispatched via InvokeAsync rather than called directly,
+    // same reasoning as MyEstimates.razor's OnExportStatusChangedAsync.
+    private async Task OnInviteSentAsync(EstimationSharingInviteSentMessage message)
+    {
+        if (_estimation is null || message.EstimationId != _estimation.Id)
+        {
+            return;
+        }
+
+        await InvokeAsync(() =>
+        {
+            _inviteSentBySharedConsumerId[message.SharedConsumerId] = message;
+            StateHasChanged();
+        });
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Realtime.InviteSent -= OnInviteSentAsync;
+    }
+
+    // Matches the NDIS plan's own budget-type breakdown (Core, Capacity Building, Capital,
+    // Recurring), same convention as NDISCategoryDropdown -- an unmapped category's "Other"
+    // group is sorted last.
+    private static readonly string[] BudgetTypeOrder = ["Core", "Capacity Building", "Capital", "Recurring"];
+
+    // Estimation lines only carry a SupportItemNumber, not the category/budget type it came from
+    // -- fetch every category's items (in parallel) to build that mapping, same technique used on
+    // the Dashboard's spend-by-category chart and My Estimates' category filter.
+    private async Task BuildGroupedItemsAsync(EstimationDto estimation)
+    {
+        var categories = await Api.GetNDISSupportCategoriesAsync(_token!, pageSize: 50);
+        var itemsPerCategoryTasks = categories.Items
+            .Select(c => Api.GetNDISSupportItemsByCategoryNumberAsync(_token!, c.SupportCategoryNumber, pageSize: 200))
+            .ToArray();
+        await Task.WhenAll(itemsPerCategoryTasks);
+
+        var itemNumberToCategoryInfo = new Dictionary<string, (string CategoryNamePace, string BudgetTypeName)>();
+        for (var i = 0; i < categories.Items.Count; i++)
+        {
+            var category = categories.Items[i];
+            var budgetTypeName = string.IsNullOrEmpty(category.SupportBudgetTypeName) ? "Other" : category.SupportBudgetTypeName;
+            foreach (var item in itemsPerCategoryTasks[i].Result.Items)
+            {
+                itemNumberToCategoryInfo[item.SupportItemNumber] = (category.SupportCategoryNamePace, budgetTypeName);
+                _itemNumberToItemName[item.SupportItemNumber] = item.SupportItemName;
+            }
+        }
+
+        _groupedItems = estimation.Items
+            .Select(line =>
+            {
+                var (categoryNamePace, budgetTypeName) = itemNumberToCategoryInfo.GetValueOrDefault(line.SupportItemNumber, ("Uncategorised", "Other"));
+                return (Line: line, CategoryNamePace: categoryNamePace, BudgetTypeName: budgetTypeName);
+            })
+            .GroupBy(x => x.BudgetTypeName)
+            .OrderBy(g => Array.IndexOf(BudgetTypeOrder, g.Key) is var idx && idx >= 0 ? idx : int.MaxValue)
+            .Select(budgetGroup => new BudgetTypeGroup(
+                budgetGroup.Key,
+                budgetGroup.GroupBy(x => x.CategoryNamePace)
+                    .OrderBy(cg => cg.Key)
+                    .Select(cg => new CategoryGroup(cg.Key, cg.Select(x => x.Line).ToList(), cg.Sum(x => x.Line.Subtotal ?? 0m)))
+                    .ToList(),
+                budgetGroup.Sum(x => x.Line.Subtotal ?? 0m)))
+            .ToList();
+    }
+
+    private async Task ToggleFavouriteAsync()
+    {
+        if (_token is null || _estimation is null)
+        {
+            return;
+        }
+
+        var updated = await Api.UpdateFavouriteAsync(_token, _estimation.Id, !_estimation.IsFavourite);
+        if (updated is not null)
+        {
+            _estimation.IsFavourite = updated.IsFavourite;
+        }
+    }
+
+    private void OnAliasNameInput(ChangeEventArgs e)
+    {
+        _aliasNameInput = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private async Task SaveAliasNameAsync()
+    {
+        if (_token is null || _estimation is null)
+        {
+            return;
+        }
+
+        _aliasError = null;
+        _savingAlias = true;
+        try
+        {
+            var (success, updated, error) = await Api.UpdateAliasNameAsync(_token, _estimation.Id, _aliasNameInput);
+            if (success && updated is not null)
+            {
+                _estimation = updated;
+                _aliasNameInput = _estimation.AliasName ?? string.Empty;
+            }
+            else
+            {
+                _aliasError = error;
+            }
+        }
+        finally
+        {
+            _savingAlias = false;
+        }
+    }
+
+    private string ExportIcon()
+    {
+        if (_exporting)
+        {
+            return "⏳";
+        }
+
+        if (_export is null)
+        {
+            return "📄";
+        }
+
+        return _export.Status switch
+        {
+            "Completed" => "⬇️",
+            "Failed" => "⚠️",
+            _ => "⏳"
+        };
+    }
+
+    private string ExportTitle()
+    {
+        if (_export is null)
+        {
+            return "Export PDF";
+        }
+
+        return _export.Status switch
+        {
+            "Completed" => "Download PDF",
+            "Failed" => $"Export failed: {_export.ErrorMessage}",
+            _ => "Generating PDF -- click to check again"
+        };
+    }
+
+    // If no export exists yet, kicks off server-side generation (a Hangfire background job renders
+    // the PDF from an HTML template, uploads it to blob storage, and records it in the
+    // EstimationExports table) and returns immediately with a Pending/Processing row -- there is
+    // nothing to download yet. If one already exists and has finished (Completed), downloads it
+    // directly -- no regeneration. If it's still Pending/Processing, re-checks its current status
+    // once (the job may have finished since the page loaded) before reporting it's not ready yet.
+    private async Task ExportOrDownloadAsync()
+    {
+        if (_token is null || _estimation is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _exporting = true;
+
+        try
+        {
+            _export ??= await Api.ExportEstimationAsync(_token, _estimation.Id);
+            if (_export is null)
+            {
+                _error = "Something went wrong exporting that estimate to PDF.";
+                return;
+            }
+
+            if (_export.Status is "Pending" or "Processing")
+            {
+                var refreshed = await Api.GetEstimationExportAsync(_token, _estimation.Id);
+                if (refreshed is not null)
+                {
+                    _export = refreshed;
+                }
+            }
+
+            if (_export.Status == "Failed")
+            {
+                _error = $"PDF export failed: {_export.ErrorMessage}";
+                return;
+            }
+
+            if (_export.Status != "Completed")
+            {
+                _error = "Your PDF is still being generated -- check back in a moment.";
+                return;
+            }
+
+            var pdfBytes = await Api.DownloadEstimationExportAsync(_token, _estimation.Id);
+            if (pdfBytes is null)
+            {
+                _error = "Something went wrong downloading that estimate's PDF.";
+                return;
+            }
+
+            await JS.InvokeVoidAsync("downloadFileFromBase64", _export.FileName, Convert.ToBase64String(pdfBytes), _export.ContentType);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
+
+    // Resets the existing export back to Pending and re-enqueues it -- unlike ExportOrDownloadAsync
+    // above (get-or-create), this only makes sense once an export already exists (the button is
+    // hidden otherwise) and is owner-only server-side. This page has no live SignalR subscription
+    // for export status (only InviteSent, see OnInitializedAsync) -- the existing export button's
+    // own re-check-on-click logic already covers watching a Pending/Processing row, regenerate
+    // doesn't need its own.
+    private async Task RegenerateExportAsync()
+    {
+        if (_token is null || _estimation is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _regenerating = true;
+
+        try
+        {
+            var regenerated = await Api.RegenerateEstimationExportAsync(_token, _estimation.Id);
+            if (regenerated is null)
+            {
+                _error = "Something went wrong regenerating that estimate's PDF.";
+                return;
+            }
+
+            _export = regenerated;
+        }
+        finally
+        {
+            _regenerating = false;
+        }
+    }
+
+    private async Task ShareConsumerAsync()
+    {
+        if (_token is null || _estimation is null || string.IsNullOrWhiteSpace(_shareEmail))
+        {
+            return;
+        }
+
+        _shareError = null;
+        _sharing = true;
+        try
+        {
+            var (success, updated, error) = await Api.ShareConsumerAsync(_token, _estimation.Id, _shareEmail.Trim());
+            if (success && updated is not null)
+            {
+                _estimation = updated;
+                _shareEmail = string.Empty;
+            }
+            else
+            {
+                _shareError = error;
+            }
+        }
+        finally
+        {
+            _sharing = false;
+        }
+    }
+
+    private async Task InviteSharedConsumerAsync(EstimationSharedConsumerDto shared)
+    {
+        if (_token is null || _estimation is null)
+        {
+            return;
+        }
+
+        _shareError = null;
+        _sharing = true;
+        try
+        {
+            var (success, updated, error) = await Api.InviteSharedConsumerAsync(_token, _estimation.Id, shared.Id);
+            if (success && updated is not null)
+            {
+                _estimation = updated;
+            }
+            else
+            {
+                _shareError = error;
+            }
+        }
+        finally
+        {
+            _sharing = false;
+        }
+    }
+
+    private async Task RemoveSharedConsumerAsync(EstimationSharedConsumerDto shared)
+    {
+        if (_token is null || _estimation is null)
+        {
+            return;
+        }
+
+        _shareError = null;
+        _sharing = true;
+        try
+        {
+            var (success, updated, error) = await Api.RemoveSharedConsumerAsync(_token, _estimation.Id, shared.Id);
+            if (success && updated is not null)
+            {
+                _estimation = updated;
+            }
+            else
+            {
+                _shareError = error;
+            }
+        }
+        finally
+        {
+            _sharing = false;
+        }
+    }
+
+    private sealed record BudgetTypeGroup(string BudgetTypeName, List<CategoryGroup> CategoryGroups, decimal Subtotal);
+    private sealed record CategoryGroup(string CategoryName, List<EstimationLineDto> Lines, decimal Subtotal);
+}

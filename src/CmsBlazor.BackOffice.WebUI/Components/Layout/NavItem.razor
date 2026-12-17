@@ -1,0 +1,37 @@
+@implements IDisposable
+
+<a href="@Href" class="nav-item @(IsActive ? "active" : "")">
+    <span class="nav-icon">@Icon</span>
+    <span>@ChildContent</span>
+</a>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Href { get; set; } = "/";
+
+    [Parameter, EditorRequired]
+    public string Icon { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = default!;
+
+    private bool IsActive =>
+        new Uri(NavigationManager.Uri).AbsolutePath.TrimEnd('/') == Href.TrimEnd('/')
+        || (Href != "/" && new Uri(NavigationManager.Uri).AbsolutePath.StartsWith(Href, StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized()
+    {
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+        => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

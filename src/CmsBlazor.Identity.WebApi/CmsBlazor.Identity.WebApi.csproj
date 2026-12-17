@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="7.3.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CmsBlazor.Database.BackOfficeIdentity\CmsBlazor.Database.BackOfficeIdentity.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Database.ConsumerIdentity\CmsBlazor.Database.ConsumerIdentity.csproj" />
+    <ProjectReference Include="..\CmsBlazor.BackOffice.Security\CmsBlazor.BackOffice.Security.csproj" />
+    <ProjectReference Include="..\CmsBlazor.PublicSite.Security\CmsBlazor.PublicSite.Security.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Core\CmsBlazor.Core.csproj" />
+    <ProjectReference Include="..\CmsBlazor.Security\CmsBlazor.Security.csproj" />
+  </ItemGroup>
+
+</Project>

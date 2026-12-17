@@ -1,0 +1,132 @@
+@page "/profile"
+@rendermode InteractiveServer
+@using CmsBlazor.PublicSite.WebUI.Models
+@using CmsBlazor.PublicSite.WebUI.Services
+@inject PublicSiteApiClient Api
+@inject CurrentConsumerAccessor CurrentConsumer
+@inject NavigationManager Nav
+
+<PageTitle>My Profile - NDIS Pricing Tool</PageTitle>
+
+<h2 class="section-title">My Profile</h2>
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_profile is null)
+{
+    <div class="card"><div class="empty-state">Your profile couldn't be loaded.</div></div>
+}
+else
+{
+    @if (_error is not null)
+    {
+        <div class="card" style="background:#fdecea;color:#a4262c;margin-bottom:1rem;max-width:640px;">@_error</div>
+    }
+    @if (_confirmation is not null)
+    {
+        <div class="card" style="background:#eefbf0;color:#1a7a34;margin-bottom:1rem;max-width:640px;">@_confirmation</div>
+    }
+
+    <div class="card" style="max-width:640px;">
+        <div class="card-heading" style="margin-top:0;">Account Details</div>
+
+        <div class="form-field">
+            <label for="fullName">Full name</label>
+            <input type="text" id="fullName" value="@_fullNameInput" @oninput="OnFullNameInput" maxlength="256" />
+        </div>
+        <button class="btn-primary" style="width:auto;padding:0.4rem 0.9rem;margin-bottom:0.5rem;"
+                disabled="@(_saving || _fullNameInput.Trim() == _profile.FullName)" @onclick="SaveFullNameAsync">
+            @(_saving ? "Saving..." : "Save")
+        </button>
+
+        <div style="display:flex;justify-content:space-between;padding:0.6rem 0;border-top:1px solid var(--card-border);border-bottom:1px solid var(--card-border);">
+            <span style="color:var(--text-muted);">Email</span>
+            <span style="font-weight:600;color:var(--navy);">@_profile.Email</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:0.6rem 0;border-bottom:1px solid var(--card-border);">
+            <span style="color:var(--text-muted);">Client ID</span>
+            <span style="font-weight:600;color:var(--navy);">@_profile.ClientId</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:0.6rem 0;">
+            <span style="color:var(--text-muted);">Consumer ID</span>
+            <span style="font-weight:600;color:var(--navy);">@_profile.Id</span>
+        </div>
+    </div>
+
+    <div class="card" style="max-width:640px;margin-top:1.5rem;">
+        <div class="card-heading" style="margin-top:0;">Account Actions</div>
+        <div style="display:flex;flex-direction:column;gap:0.5rem;">
+            <a href="/change-password">Change password</a>
+        </div>
+    </div>
+}
+
+@code {
+    private string? _token;
+    private bool _loading = true;
+    private ConsumerProfileDto? _profile;
+    private string _fullNameInput = string.Empty;
+    private bool _saving;
+    private string? _error;
+    private string? _confirmation;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentConsumer.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        _profile = await Api.GetMyConsumerProfileAsync(_token);
+        if (_profile is not null)
+        {
+            _fullNameInput = _profile.FullName;
+        }
+
+        _loading = false;
+    }
+
+    private void OnFullNameInput(ChangeEventArgs e)
+    {
+        _fullNameInput = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private async Task SaveFullNameAsync()
+    {
+        if (_token is null || _profile is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _confirmation = null;
+        _saving = true;
+        try
+        {
+            var (success, updated, error) = await Api.UpdateMyConsumerProfileAsync(_token, _fullNameInput.Trim());
+            if (!success || updated is null)
+            {
+                _error = error ?? "Something went wrong saving your profile.";
+                return;
+            }
+
+            _profile = updated;
+            _fullNameInput = updated.FullName;
+
+            // The header greeting and other cookie-claim-based display of the consumer's name
+            // can't be refreshed in place (Blazor Server can't re-sign the auth cookie mid-circuit
+            // -- same constraint ChangePassword's forced flow is already built around), so this
+            // page's own display updates immediately above, but everywhere else needs a fresh
+            // login to pick up the new name.
+            _confirmation = "Full name updated. Log out and back in to see it everywhere else (e.g. the header).";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Hub / IHubContext / [Authorize] on a Hub all come from the shared framework, not a
+         downloadable package - same technique as CmsBlazor.Core's FrameworkReference. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- For JwtRegisteredClaimNames - same package CmsBlazor.Security references for the same
+         reason (BaseCmsAuthorizeAttribute reads the same claim names). -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,17 @@
+<Project>
+
+  <!--
+    Solution-wide build settings.
+    Enables code-style analyzers during build so unused usings (IDE0005) and other
+    code-style rules are surfaced. IDE0005 is only emitted when XML documentation
+    generation is turned on, hence GenerateDocumentationFile. CS1591 (missing XML
+    doc comment) is suppressed so enabling docs doesn't require commenting every member.
+    Rule severities are configured in .editorconfig.
+  -->
+  <PropertyGroup>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+</Project>

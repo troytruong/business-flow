@@ -1,0 +1,816 @@
+@page "/campaigns"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Models
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Campaigns - CmsBlazor Admin</PageTitle>
+
+@* Campaigns reward consumers for what they do. A campaign has rules; each rule reacts to one thing
+   (a PublicSite registration, for now) and has conditions -- all must hold -- and reward events.
+   The first rule by priority whose conditions hold fires, and each of its reward events issues one
+   redemption, paid in credits from the funder's budget in the campaign's currency. Rules are edited
+   on a Draft only; the rule editor is built from the API's condition catalogue. *@
+<div class="page-header">
+    <h2 class="section-title" style="margin:0;">Campaigns</h2>
+    <div>
+        <button class="btn btn-secondary" disabled="@_busy" @onclick="RunAsync">Process now</button>
+        <button class="btn btn-primary" @onclick="StartCreate">+ New Campaign</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success">@_success</div>
+}
+
+@if (_creating)
+{
+    <div class="card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-top:0;">New Campaign</h3>
+        <div class="form-field"><label>Code</label><input @bind="_form.Code" placeholder="e.g. SPRING-WELCOME" /></div>
+        @CampaignFields(true)
+        <p style="color:var(--text-muted);font-size:0.85rem;">You'll be its funder: redemptions are paid from your budget in this currency.</p>
+        <button class="btn btn-primary" disabled="@_busy" @onclick="CreateAsync">Create Draft</button>
+        <button class="btn btn-secondary" @onclick="() => _creating = false">Cancel</button>
+    </div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_campaigns.Count == 0)
+{
+    <div class="card"><div class="empty-state">No campaigns yet.</div></div>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr><th>Code</th><th>Name</th><th>Status</th><th>Runs</th><th>Funder</th><th>Issued</th><th></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var campaign in _campaigns)
+            {
+                <tr>
+                    <td>@campaign.Code</td>
+                    <td>@campaign.Name</td>
+                    <td><span class="badge @StatusBadge(campaign.Status)">@campaign.Status</span></td>
+                    <td>@AppFormat.Date(campaign.StartsAt) - @(campaign.EndsAt is { } ends ? AppFormat.Date(ends) : "until ended")</td>
+                    <td>@campaign.FunderFullName (@campaign.CurrencyCode)</td>
+                    <td>@campaign.IssuedRedemptions@(campaign.MaxRedemptions is { } max ? $" / {max}" : "")</td>
+                    <td><button class="btn btn-secondary btn-sm" @onclick="() => SelectAsync(campaign)">Manage</button></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (_selected is not null)
+{
+    var draft = _selected.Status == "Draft";
+    var ended = _selected.Status == "Ended";
+    var totals = _selected.Totals;
+    <div class="card" style="margin-top:1.25rem;">
+        <h3 style="margin-top:0;">
+            @_selected.Code <span class="badge @StatusBadge(_selected.Status)">@_selected.Status</span>
+            <small style="color:var(--text-muted);font-weight:normal;">funded by @_selected.FunderFullName in @_selected.CurrencyCode</small>
+        </h3>
+
+        @if (totals.LowBudget)
+        {
+            <div class="alert alert-error">
+                @if (totals.CreditPrice is null)
+                {
+                    <span>Credits aren't priced in @_selected.CurrencyCode, so nothing can be paid out -- price the Credit product in it.</span>
+                }
+                else
+                {
+                    <span>The funder's available @_selected.CurrencyCode budget (@Price(totals.FunderAvailable)) can't cover the @totals.PendingPoints.ToString("0") pending credits (@Price(totals.PendingCost ?? 0m)) -- they wait until it can.</span>
+                }
+            </div>
+        }
+
+        <p style="margin-top:0;">
+            Pending <strong>@totals.Pending</strong> &middot; Granted <strong>@totals.Granted</strong>
+            &middot; Declined <strong>@totals.Declined</strong> &middot; Cancelled <strong>@totals.Cancelled</strong>
+            &middot; @totals.GrantedPoints.ToString("0") credits granted for @Price(totals.AmountSpent)
+            @if (totals.CreditPrice is { } price)
+            {
+                <span>&middot; credits cost @Price(price) each</span>
+            }
+        </p>
+
+        @if (!ended)
+        {
+            @CampaignFields(draft)
+            <button class="btn btn-primary" disabled="@_busy" @onclick="SaveCampaignAsync">Save</button>
+        }
+
+        <div style="margin:0.75rem 0;">
+            @if (draft)
+            {
+                <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick='() => ChangeStatusAsync("activate")'>Activate</button>
+                <button class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="DeleteCampaignAsync">Delete</button>
+            }
+            @if (_selected.Status == "Active")
+            {
+                <button class="btn btn-secondary btn-sm" disabled="@_busy" @onclick='() => ChangeStatusAsync("pause")'>Pause</button>
+            }
+            @if (_selected.Status == "Paused")
+            {
+                <button class="btn btn-primary btn-sm" disabled="@_busy" @onclick='() => ChangeStatusAsync("resume")'>Resume</button>
+            }
+            @if (_selected.Status is "Active" or "Paused")
+            {
+                <button class="btn btn-secondary btn-sm" disabled="@_busy" @onclick='() => ChangeStatusAsync("end")'>End</button>
+            }
+            <span style="margin-left:1rem;">
+                <input @bind="_cloneCode" placeholder="New code" style="width:10rem;" />
+                <button class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="CloneAsync">Clone</button>
+            </span>
+        </div>
+
+        <h4 style="margin-bottom:0.25rem;">Rules</h4>
+        <p style="color:var(--text-muted);margin-top:0;">
+            Tried in priority order; the first whose conditions all hold fires, and each of its reward events issues one redemption.
+            @(draft ? "" : "Rules are locked once a campaign has been activated -- clone it to change them.")
+        </p>
+        @if (_selected.Rules.Count == 0)
+        {
+            <p>No rules yet.</p>
+        }
+        @foreach (var rule in _selected.Rules)
+        {
+            <div class="card campaign-rule" style="margin-bottom:0.5rem;">
+                <strong>@rule.Priority. @rule.Name</strong>
+                <small style="color:var(--text-muted);">when @TriggerName(rule.TriggerType)</small>
+                <div>
+                    @if (rule.Conditions.Count == 0)
+                    {
+                        <span style="color:var(--text-muted);">Always (no conditions)</span>
+                    }
+                    else
+                    {
+                        @string.Join(" and ", rule.Conditions.Select(DescribeCondition))
+                    }
+                </div>
+                <ul style="margin:0.25rem 0;padding-left:1.25rem;">
+                    @foreach (var reward in rule.RewardEvents)
+                    {
+                        <li>@reward.Name: @reward.Points.ToString("0") credits@(reward.OncePerConsumer ? " (once per consumer)" : " (every time)")</li>
+                    }
+                </ul>
+                @if (draft)
+                {
+                    <button class="btn btn-secondary btn-sm" @onclick="() => StartEditRule(rule)">Edit</button>
+                    <button class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="() => DeleteRuleAsync(rule)">Delete</button>
+                }
+            </div>
+        }
+        @if (draft)
+        {
+            <button class="btn btn-secondary" @onclick="StartNewRule">+ Add rule</button>
+        }
+
+        @if (_rule is not null && _catalogue is not null)
+        {
+            var trigger = _catalogue.Triggers.FirstOrDefault(t => t.Trigger == _rule.TriggerType);
+            <div class="card rule-editor" style="margin-top:1rem;">
+                <h4 style="margin-top:0;">@(_rule.Id is null ? "New rule" : $"Edit {_rule.Name}")</h4>
+                <div class="form-field"><label>Rule name</label><input @bind="_rule.Name" /></div>
+                <div class="form-field">
+                    <label>Reacts to</label>
+                    <select @bind="_rule.TriggerType">
+                        @foreach (var option in _catalogue.Triggers)
+                        {
+                            <option value="@option.Trigger">@option.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-field"><label>Priority</label><input type="number" min="1" step="1" @bind="_rule.Priority" /></div>
+
+                <h5 style="margin-bottom:0.25rem;">Conditions (all must hold)</h5>
+                @foreach (var condition in _rule.Conditions)
+                {
+                    var field = _catalogue.Fields.FirstOrDefault(f => f.Field == condition.Field);
+                    var op = field?.Operators.FirstOrDefault(o => o.Operator == condition.Operator);
+                    <div class="condition-row" style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.25rem;">
+                        <select class="condition-field" value="@condition.Field" @onchange="e => SetField(condition, e.Value?.ToString())">
+                            @foreach (var name in trigger?.Fields ?? [])
+                            {
+                                <option value="@name">@(_catalogue.Fields.FirstOrDefault(f => f.Field == name)?.Name ?? name)</option>
+                            }
+                        </select>
+                        <select class="condition-operator" @bind="condition.Operator">
+                            @foreach (var option in field?.Operators ?? [])
+                            {
+                                <option value="@option.Operator">@option.Name</option>
+                            }
+                        </select>
+                        @if (field?.ValueKind == "Choice" && op?.TakesManyValues == true)
+                        {
+                            @foreach (var option in field.Options)
+                            {
+                                <label style="font-weight:normal;">
+                                    <input type="checkbox" checked="@condition.Choices.Contains(option)" @onchange="e => ToggleChoice(condition, option, e.Value is true)" /> @option
+                                </label>
+                            }
+                        }
+                        else if (field?.ValueKind == "Choice")
+                        {
+                            <select class="condition-value" @bind="condition.Value">
+                                <option value="">Choose...</option>
+                                @foreach (var option in field.Options)
+                                {
+                                    <option value="@option">@option</option>
+                                }
+                            </select>
+                        }
+                        else if (field?.ValueKind == "DateTime")
+                        {
+                            @* The value is kept as text (what the API stores), so it isn't @bind-ed as a DateTime. *@
+                            <input class="condition-value" type="datetime-local" value="@condition.Value" @onchange="e => condition.Value = e.Value?.ToString() ?? string.Empty" /> <small>UTC</small>
+                        }
+                        else
+                        {
+                            <input class="condition-value" @bind="condition.Value" placeholder="@(op?.TakesManyValues == true ? "example.org, example.com" : "example.org")" />
+                        }
+                        <button class="btn btn-secondary btn-sm" @onclick="() => _rule.Conditions.Remove(condition)">Remove</button>
+                    </div>
+                }
+                <button class="btn btn-secondary btn-sm" @onclick="AddCondition">+ Condition</button>
+
+                <h5 style="margin-bottom:0.25rem;">Reward events (each issues one redemption)</h5>
+                @foreach (var reward in _rule.RewardEvents)
+                {
+                    <div class="reward-row" style="display:flex;gap:0.5rem;align-items:center;margin-bottom:0.25rem;">
+                        <input class="reward-name" @bind="reward.Name" placeholder="e.g. Welcome credits" />
+                        <input class="reward-points" type="number" min="1" step="1" @bind="reward.Points" style="width:7rem;" /> credits
+                        <label style="font-weight:normal;"><input type="checkbox" @bind="reward.OncePerConsumer" /> once per consumer</label>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => _rule.RewardEvents.Remove(reward)">Remove</button>
+                    </div>
+                }
+                <button class="btn btn-secondary btn-sm" @onclick="AddRewardEvent">+ Reward event</button>
+
+                <div style="margin-top:0.75rem;">
+                    <button class="btn btn-primary" disabled="@_busy" @onclick="SaveRuleAsync">Save rule</button>
+                    <button class="btn btn-secondary" @onclick="() => _rule = null">Cancel</button>
+                </div>
+            </div>
+        }
+
+        <h4 style="margin-bottom:0.25rem;">Redemptions</h4>
+        <div class="form-field" style="max-width:14rem;">
+            <label>Status</label>
+            <select value="@_redemptionStatus" @onchange="e => FilterRedemptionsAsync(e.Value?.ToString())">
+                <option value="">All</option>
+                <option value="Pending">Pending</option>
+                <option value="Granted">Granted</option>
+                <option value="Declined">Declined</option>
+                <option value="Cancelled">Cancelled</option>
+            </select>
+        </div>
+        @if (_redemptions.Count == 0)
+        {
+            <p style="color:var(--text-muted);">None yet.</p>
+        }
+        else
+        {
+            <table class="data-table redemptions">
+                <thead>
+                    <tr><th>Issued</th><th>Consumer</th><th>Rule</th><th>Reward</th><th>Credits</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var redemption in _redemptions)
+                    {
+                        <tr>
+                            <td>@AppFormat.DateTime(redemption.IssuedAt)</td>
+                            <td>@redemption.ConsumerFullName <small style="color:var(--text-muted);">@redemption.ConsumerEmail</small></td>
+                            <td>@redemption.RuleName</td>
+                            <td>@redemption.RewardEventName</td>
+                            <td>@redemption.Points.ToString("0")</td>
+                            <td>
+                                <span class="badge @RedemptionBadge(redemption.Status)">@redemption.Status</span>
+                                @if (!string.IsNullOrEmpty(redemption.DeclineReason))
+                                {
+                                    <small style="color:var(--text-muted);">@redemption.DeclineReason</small>
+                                }
+                            </td>
+                            <td>
+                                @if (redemption.Status == "Pending")
+                                {
+                                    <button class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="() => CancelRedemptionAsync(redemption)">Cancel</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <button class="btn btn-secondary" style="margin-top:0.75rem;" @onclick="() => _selected = null">Close</button>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private string? _token;
+    private string? _error;
+    private string? _success;
+
+    private List<CampaignDto> _campaigns = [];
+    private List<CurrencyDto> _currencies = [];
+    private CampaignCatalogueDto? _catalogue;
+
+    private bool _creating;
+    private CampaignRequestDto _form = new();
+
+    private CampaignDto? _selected;
+    private string _cloneCode = string.Empty;
+    private List<RewardRedemptionDto> _redemptions = [];
+    private string _redemptionStatus = string.Empty;
+
+    private RuleForm? _rule;
+
+    // The rule editor's working copy -- turned into a SaveCampaignRuleRequestDto on save.
+    private sealed class RuleForm
+    {
+        public Guid? Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string TriggerType { get; set; } = string.Empty;
+        public int Priority { get; set; } = 1;
+        public List<ConditionForm> Conditions { get; set; } = [];
+        public List<CampaignRewardEventRequestDto> RewardEvents { get; set; } = [];
+    }
+
+    private sealed class ConditionForm
+    {
+        public string Field { get; set; } = string.Empty;
+        public string Operator { get; set; } = string.Empty;
+        // A single value, or comma-separated domains for "is any of"/"is none of".
+        public string Value { get; set; } = string.Empty;
+        // The ticked options of a many-valued choice.
+        public HashSet<string> Choices { get; set; } = [];
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        _catalogue = await Api.GetCampaignCatalogueAsync(_token);
+        _currencies = (await Api.GetCurrenciesAsync(_token)).Where(c => c.IsActive && !c.IsInternal).ToList();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _campaigns = await Api.GetCampaignsAsync(_token!);
+        _loading = false;
+    }
+
+    private RenderFragment CampaignFields(bool draft) => __builder =>
+    {
+        <div class="form-field"><label>Name</label><input @bind="_form.Name" /></div>
+        <div class="form-field"><label>Description</label><input @bind="_form.Description" /></div>
+        <div class="form-field">
+            <label>Paid in</label>
+            <select @bind="_form.CurrencyCode" disabled="@(!draft)">
+                <option value="">Choose a currency...</option>
+                @foreach (var currency in _currencies)
+                {
+                    <option value="@currency.Code">@currency.Code - @currency.Name</option>
+                }
+            </select>
+        </div>
+        <div class="form-field"><label>Starts (UTC)</label><input type="datetime-local" @bind="_form.StartsAt" disabled="@(!draft)" /></div>
+        <div class="form-field"><label>Ends (UTC, optional)</label><input type="datetime-local" @bind="_form.EndsAt" /></div>
+        <div class="form-field"><label>Redemption limit (optional)</label><input type="number" min="1" step="1" @bind="_form.MaxRedemptions" /></div>
+    };
+
+    private string Price(decimal amount)
+        => AppFormat.Price(amount, _currencies.FirstOrDefault(c => c.Code == _selected?.CurrencyCode), _selected?.CurrencyCode ?? string.Empty);
+
+    private static string StatusBadge(string status) => status switch
+    {
+        "Active" => "badge-success",
+        "Paused" => "badge-warn",
+        "Draft" => "badge-info",
+        _ => "badge-muted"
+    };
+
+    private static string RedemptionBadge(string status) => status switch
+    {
+        "Granted" => "badge-success",
+        "Pending" => "badge-warn",
+        "Declined" => "badge-error",
+        _ => "badge-muted"
+    };
+
+    private string TriggerName(string trigger)
+        => _catalogue?.Triggers.FirstOrDefault(t => t.Trigger == trigger)?.Name ?? trigger;
+
+    // "Consumer role is any of NDISProvider, NDISSupportCoordinator"
+    private string DescribeCondition(CampaignConditionDto condition)
+    {
+        var field = _catalogue?.Fields.FirstOrDefault(f => f.Field == condition.Field);
+        var op = field?.Operators.FirstOrDefault(o => o.Operator == condition.Operator)?.Name ?? condition.Operator;
+        var values = field?.ValueKind == "DateTime"
+            ? condition.Values.Select(v => DateTime.TryParse(v, AppFormat.Culture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var at) ? $"{at:yyyy-MM-dd HH:mm} UTC" : v)
+            : condition.Values;
+        return $"{field?.Name ?? condition.Field} {op} {string.Join(", ", values)}";
+    }
+
+    private void ClearMessages()
+    {
+        _error = null;
+        _success = null;
+    }
+
+    private void Fail(string action, BackOfficeApiException ex) => _error = $"{action} failed: {ex.ApiMessage}";
+
+    // ── Campaign ──
+
+    private void StartCreate()
+    {
+        ClearMessages();
+        _selected = null;
+        _creating = true;
+        var today = DateTime.UtcNow.Date;
+        _form = new CampaignRequestDto
+        {
+            CurrencyCode = _currencies.FirstOrDefault()?.Code ?? string.Empty,
+            StartsAt = today,
+            EndsAt = today.AddMonths(1)
+        };
+    }
+
+    private async Task CreateAsync()
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            var created = await Api.CreateCampaignAsync(_token!, _form);
+            _creating = false;
+            await LoadAsync();
+            if (created is not null)
+            {
+                await ShowAsync(created);
+            }
+            _success = $"Campaign {created?.Code} created as a Draft -- add its rules, then activate it.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Create", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SelectAsync(CampaignDto campaign)
+    {
+        ClearMessages();
+        _creating = false;
+        await ShowAsync(campaign);
+    }
+
+    private async Task ShowAsync(CampaignDto campaign)
+    {
+        _selected = campaign;
+        _rule = null;
+        _cloneCode = string.Empty;
+        _form = new CampaignRequestDto
+        {
+            Code = campaign.Code,
+            Name = campaign.Name,
+            Description = campaign.Description,
+            CurrencyCode = campaign.CurrencyCode,
+            StartsAt = campaign.StartsAt,
+            EndsAt = campaign.EndsAt,
+            MaxRedemptions = campaign.MaxRedemptions
+        };
+        await LoadRedemptionsAsync();
+    }
+
+    // Every change answers with the whole campaign; keep the list and the open card in step.
+    private async Task ShowUpdatedAsync(CampaignDto? updated)
+    {
+        await LoadAsync();
+        if (updated is not null)
+        {
+            await ShowAsync(updated);
+        }
+    }
+
+    private async Task LoadRedemptionsAsync()
+    {
+        if (_selected is null)
+        {
+            return;
+        }
+
+        _redemptions = (await Api.GetCampaignRedemptionsAsync(_token!, _selected.Id, _redemptionStatus)).Items;
+    }
+
+    private async Task FilterRedemptionsAsync(string? status)
+    {
+        _redemptionStatus = status ?? string.Empty;
+        await LoadRedemptionsAsync();
+    }
+
+    private async Task SaveCampaignAsync()
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            await ShowUpdatedAsync(await Api.UpdateCampaignAsync(_token!, _selected!.Id, _form));
+            _success = "Campaign saved.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Save", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ChangeStatusAsync(string action)
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            await ShowUpdatedAsync(await Api.ChangeCampaignStatusAsync(_token!, _selected!.Id, action));
+            _success = $"Campaign {_selected!.Status.ToLowerInvariant()}.";
+        }
+        catch (BackOfficeApiException ex) when (ex.StatusCode == 403)
+        {
+            _error = $"Only the campaign's funder ({_selected!.FunderFullName}) can {action} it -- it pays from their budget.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail(char.ToUpperInvariant(action[0]) + action[1..], ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteCampaignAsync()
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            await Api.DeleteCampaignAsync(_token!, _selected!.Id);
+            _success = $"Campaign {_selected.Code} deleted.";
+            _selected = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Delete", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CloneAsync()
+    {
+        ClearMessages();
+        if (string.IsNullOrWhiteSpace(_cloneCode))
+        {
+            _error = "Give the copy a code of its own.";
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var clone = await Api.CloneCampaignAsync(_token!, _selected!.Id, _cloneCode.Trim());
+            await ShowUpdatedAsync(clone);
+            _success = $"Cloned into Draft {clone?.Code}.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Clone", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            var run = await Api.RunCampaignsAsync(_token!);
+            _success = run is null
+                ? "Processed."
+                : $"Processed: {run.DiscoveredEvents} new events, {run.EvaluatedEvents} evaluated, {run.IssuedRedemptions} redemptions issued ({run.DeclinedRedemptions} declined), {run.GrantedRedemptions} paid, {run.PendingRedemptions} still pending.";
+            await LoadAsync();
+            if (_selected is not null)
+            {
+                var refreshed = _campaigns.FirstOrDefault(c => c.Id == _selected.Id);
+                if (refreshed is not null)
+                {
+                    await ShowAsync(refreshed);
+                }
+            }
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Processing", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CancelRedemptionAsync(RewardRedemptionDto redemption)
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            await Api.CancelRewardRedemptionAsync(_token!, _selected!.Id, redemption.Id);
+            _success = $"Cancelled {redemption.ConsumerFullName}'s {redemption.RewardEventName}.";
+            await ShowUpdatedAsync(await Api.GetCampaignAsync(_token!, _selected.Id));
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Cancel", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    // ── Rules ──
+
+    private void StartNewRule()
+    {
+        ClearMessages();
+        _rule = new RuleForm
+        {
+            TriggerType = _catalogue?.Triggers.FirstOrDefault()?.Trigger ?? string.Empty,
+            Priority = (_selected?.Rules.Select(r => r.Priority).DefaultIfEmpty(0).Max() ?? 0) + 1,
+            RewardEvents = [new CampaignRewardEventRequestDto { Name = "Welcome credits", Points = 200 }]
+        };
+    }
+
+    private void StartEditRule(CampaignRuleDto rule)
+    {
+        ClearMessages();
+        _rule = new RuleForm
+        {
+            Id = rule.Id,
+            Name = rule.Name,
+            TriggerType = rule.TriggerType,
+            Priority = rule.Priority,
+            Conditions = rule.Conditions.Select(c =>
+            {
+                var field = _catalogue?.Fields.FirstOrDefault(f => f.Field == c.Field);
+                var many = field?.Operators.FirstOrDefault(o => o.Operator == c.Operator)?.TakesManyValues == true;
+                var value = many ? string.Join(", ", c.Values) : c.Values.FirstOrDefault() ?? string.Empty;
+                // Stored as a round-trip UTC instant; the date-time picker wants "yyyy-MM-ddTHH:mm".
+                if (field?.ValueKind == "DateTime"
+                    && DateTime.TryParse(value, AppFormat.Culture, System.Globalization.DateTimeStyles.AdjustToUniversal, out var at))
+                {
+                    value = at.ToString("yyyy-MM-ddTHH:mm");
+                }
+
+                return new ConditionForm
+                {
+                    Field = c.Field,
+                    Operator = c.Operator,
+                    Value = value,
+                    Choices = [.. c.Values]
+                };
+            }).ToList(),
+            RewardEvents = rule.RewardEvents
+                .Select(r => new CampaignRewardEventRequestDto { Name = r.Name, RewardType = r.RewardType, Points = r.Points, OncePerConsumer = r.OncePerConsumer })
+                .ToList()
+        };
+    }
+
+    private void AddCondition()
+    {
+        var field = _catalogue?.Triggers.FirstOrDefault(t => t.Trigger == _rule!.TriggerType)?.Fields.FirstOrDefault();
+        var condition = new ConditionForm();
+        SetField(condition, field);
+        _rule!.Conditions.Add(condition);
+    }
+
+    // A new field resets the operator to the field's first and clears the value.
+    private void SetField(ConditionForm condition, string? field)
+    {
+        condition.Field = field ?? string.Empty;
+        condition.Operator = _catalogue?.Fields.FirstOrDefault(f => f.Field == condition.Field)?.Operators.FirstOrDefault()?.Operator ?? string.Empty;
+        condition.Value = string.Empty;
+        condition.Choices = [];
+    }
+
+    private static void ToggleChoice(ConditionForm condition, string option, bool selected)
+    {
+        if (selected)
+        {
+            condition.Choices.Add(option);
+        }
+        else
+        {
+            condition.Choices.Remove(option);
+        }
+    }
+
+    private void AddRewardEvent() => _rule!.RewardEvents.Add(new CampaignRewardEventRequestDto { Points = 100 });
+
+    private SaveCampaignRuleRequestDto ToRequest(RuleForm rule) => new()
+    {
+        Name = rule.Name,
+        TriggerType = rule.TriggerType,
+        Priority = rule.Priority,
+        Conditions = rule.Conditions.Select(c =>
+        {
+            var field = _catalogue?.Fields.FirstOrDefault(f => f.Field == c.Field);
+            var many = field?.Operators.FirstOrDefault(o => o.Operator == c.Operator)?.TakesManyValues == true;
+            var values = field?.ValueKind == "Choice" && many
+                ? c.Choices.ToList()
+                : many
+                    ? c.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+                    : [c.Value];
+            return new CampaignConditionRequestDto { Field = c.Field, Operator = c.Operator, Values = values };
+        }).ToList(),
+        RewardEvents = rule.RewardEvents
+    };
+
+    private async Task SaveRuleAsync()
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            var request = ToRequest(_rule!);
+            var updated = _rule!.Id is { } ruleId
+                ? await Api.UpdateCampaignRuleAsync(_token!, _selected!.Id, ruleId, request)
+                : await Api.CreateCampaignRuleAsync(_token!, _selected!.Id, request);
+            await ShowUpdatedAsync(updated);
+            _success = "Rule saved.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Saving the rule", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteRuleAsync(CampaignRuleDto rule)
+    {
+        ClearMessages();
+        _busy = true;
+        try
+        {
+            await Api.DeleteCampaignRuleAsync(_token!, _selected!.Id, rule.Id);
+            await ShowUpdatedAsync(await Api.GetCampaignAsync(_token!, _selected.Id));
+            _success = $"Rule {rule.Name} deleted.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            Fail("Deleting the rule", ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,10 @@
+using System.Text.Json.Serialization;
+
+namespace CmsBlazor.BusinessCommands.PublicSite.NDISSupportItems.Models.Enums;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum NDISSupportItemQueryHandlerErrorCodes
+{
+    InternalError = -1,
+    InvalidSearchCriteria = 1
+}

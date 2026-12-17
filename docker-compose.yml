@@ -1,0 +1,182 @@
+# `x-*` keys below are YAML anchors (ignored by Compose itself as "extension fields") for values
+# that would otherwise be repeated byte-for-identical across multiple services below -- e.g. the
+# same Postgres connection string needed by 4 different services. Anchor once (`&name`), reference
+# everywhere else (`*name`), so a real change (a password rotation, a hostname change) only needs
+# to happen in one place instead of staying consistent by hand across every copy.
+x-postgres-connection: &postgres-connection "Host=postgres;Port=5432;Database=cms_blazor;Username=postgres;Password=123456"
+x-backoffice-identity-connection: &backoffice-identity-connection "Host=postgres;Port=5432;Database=cms_backoffice;Username=postgres;Password=123456"
+x-consumer-identity-connection: &consumer-identity-connection "Host=postgres;Port=5432;Database=cms_consumer;Username=postgres;Password=123456"
+x-dev-environment: &dev-environment "Development"
+x-mailpit-smtp-host: &mailpit-smtp-host "mailpit"
+x-identity-base-url: &identity-base-url "http://identity-api:8080"
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "123456"
+      POSTGRES_DB: cms_blazor
+    ports:
+      # Mapped to 5433, not 5432, so this doesn't collide with a native/local Postgres
+      # install already using the default port. Apply migrations to this instance from
+      # the host with an explicit --connection override, e.g.:
+      #   dotnet ef database update --project src/CmsBlazor.Database.Cms \
+      #     --connection "Host=localhost;Port=5433;Database=cms_blazor;Username=postgres;Password=123456"
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot job: applies EF Core migrations for all 3 databases exactly once, then exits. The 3
+  # API services below wait for this to complete successfully before they start -- none of them
+  # migrate themselves, so there's only ever one process migrating a given database at a time.
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/migrate/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__PostgresConnection: *postgres-connection
+      ConnectionStrings__BackOfficeIdentityConnection: *backoffice-identity-connection
+      ConnectionStrings__ConsumerIdentityConnection: *consumer-identity-connection
+
+  backoffice-api:
+    build:
+      context: .
+      dockerfile: src/CmsBlazor.BackOffice.WebApi/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: *dev-environment
+      ConnectionStrings__PostgresConnection: *postgres-connection
+      ConnectionStrings__BackOfficeIdentityConnection: *backoffice-identity-connection
+      ConnectionStrings__ConsumerIdentityConnection: *consumer-identity-connection
+      # appsettings.json's Smtp:Host default ("localhost") is for native `dotnet run` dev, where
+      # mailpit's published port is reachable at localhost:1025 -- inside the compose network,
+      # "localhost" would mean this container itself, so only the hostname needs overriding here.
+      Smtp__Host: *mailpit-smtp-host
+    ports:
+      - "5290:8080"
+    volumes:
+      # appsettings.Development.json overrides FileStorage:StorageProvider to FileSystem (see
+      # ASPNETCORE_ENVIRONMENT above), writing uploaded Files documents under this container's
+      # /app/CmsBlazorStorage (see the Dockerfile's own mkdir/chown of that path). Without a named
+      # volume here, every uploaded file is lost the moment this container is recreated (e.g. by
+      # the up-cmsblazor skill) -- same reasoning as postgres' own pgdata volume above. Shared with
+      # publicsite-api below (same volume, same mount path) -- see cms-storage's own note.
+      - cms-storage:/app/CmsBlazorStorage
+
+  publicsite-api:
+    build:
+      context: .
+      dockerfile: src/CmsBlazor.PublicSite.WebApi/Dockerfile
+    # Estimation-export PDF rendering downloads a real standalone Chromium build via
+    # PuppeteerSharp -- Google only ships that build for linux/amd64 (no linux/arm64), so this
+    # is pinned even though most of the stack is architecture-agnostic. On an amd64 host (most
+    # CI/cloud) this is a no-op; on an Apple Silicon dev machine, Docker Desktop runs it under
+    # QEMU emulation instead (slower, but the only way Chromium actually launches here).
+    platform: linux/amd64
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: *dev-environment
+      ConnectionStrings__PostgresConnection: *postgres-connection
+      ConnectionStrings__ConsumerIdentityConnection: *consumer-identity-connection
+      # See backoffice-api's identical override above for why only Smtp__Host needs overriding.
+      Smtp__Host: *mailpit-smtp-host
+    ports:
+      - "5291:8080"
+    volumes:
+      # Same reasoning as backoffice-api's own volume above -- this is where a generated
+      # Estimation export PDF (EstimationExportProcessor) lands and is read back from
+      # (GetEstimationExportDownloadQueryHandler) when FileStorage:StorageProvider is FileSystem.
+      # Deliberately the SAME named volume as backoffice-api's, not a separate one -- safe to
+      # share because LocalFileSystemStorageService.ResolvePath writes blobName flat under
+      # RootPath with no per-caller prefix, and every blobName either side generates is
+      # "{Guid.NewGuid()}{extension}" (UploadFileCommandHandler, EstimationExportProcessor), so
+      # collisions between the two services' files are not realistically possible.
+      - cms-storage:/app/CmsBlazorStorage
+
+  identity-api:
+    build:
+      context: .
+      dockerfile: src/CmsBlazor.Identity.WebApi/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: *dev-environment
+      ConnectionStrings__BackOfficeIdentityConnection: *backoffice-identity-connection
+      ConnectionStrings__ConsumerIdentityConnection: *consumer-identity-connection
+      # See backoffice-api's identical override above for why only Smtp__Host needs overriding.
+      Smtp__Host: *mailpit-smtp-host
+      # Host-facing (not the internal service name) -- this is what the reset-password EMAIL
+      # LINK points at, so it must be reachable from whatever opens the email (a browser on the
+      # host, in local dev), never the Compose-internal "publicsite-webui:8080".
+      PasswordReset__PublicSiteWebUiBaseUrl: http://localhost:5063
+    ports:
+      - "5292:8080"
+
+  # Local SMTP catcher for all outbound email (forgot-password OTP/reset link, admin password
+  # resets, Lead Consumer notifications) -- accepts anything sent to it and shows it in a web UI
+  # (http://localhost:8025) instead of delivering anywhere real. Every API's Smtp:Host defaults to
+  # "localhost" (for native `dotnet run` dev, where this container's 1025 is published to the host);
+  # the three *-api services above override it to this service's Compose-internal name instead.
+  # The real Azure Communication Services credentials are commented out (not deleted) in each
+  # appsettings.json's Smtp section, ready to uncomment for sending real email again.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+  publicsite-webui:
+    build:
+      context: .
+      dockerfile: src/CmsBlazor.PublicSite.WebUI/Dockerfile
+    depends_on:
+      - identity-api
+      - publicsite-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: *dev-environment
+      # Internal service names/ports (8080), not the host-mapped 5291/5292 -- this container
+      # talks to the others over the compose network, not through the host port mappings.
+      CmsApi__IdentityBaseUrl: *identity-base-url
+      CmsApi__PublicSiteBaseUrl: http://publicsite-api:8080
+    ports:
+      - "5063:8080"
+
+  backoffice-webui:
+    build:
+      context: .
+      dockerfile: src/CmsBlazor.BackOffice.WebUI/Dockerfile
+    depends_on:
+      - identity-api
+      - backoffice-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: *dev-environment
+      # Internal service names/ports (8080), not the host-mapped 5290/5292 -- this container
+      # talks to the others over the compose network, not through the host port mappings.
+      CmsApi__IdentityBaseUrl: *identity-base-url
+      CmsApi__BackOfficeBaseUrl: http://backoffice-api:8080
+    ports:
+      - "5064:8080"
+
+volumes:
+  pgdata:
+  cms-storage:

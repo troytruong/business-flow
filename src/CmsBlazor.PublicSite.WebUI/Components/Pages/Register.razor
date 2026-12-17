@@ -1,0 +1,167 @@
+@page "/register"
+@layout CmsBlazor.PublicSite.WebUI.Components.Layout.AuthLayout
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@using CmsBlazor.PublicSite.WebUI.Services
+@inject ConsumerAuthApiClient AuthClient
+@inject CurrentConsumerAccessor CurrentConsumer
+@inject NavigationManager Nav
+
+<PageTitle>Create account - NDIS Pricing Tool</PageTitle>
+
+<h1><span>🧮</span> NDIS Pricing Tool</h1>
+<p class="auth-subtitle">Create a consumer account</p>
+
+@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="auth-error">@Message</div>
+}
+@if (_error is not null)
+{
+    <div class="auth-error">@_error</div>
+}
+
+@switch (_step)
+{
+    case Step.EnterEmail:
+        <div class="form-field">
+            <label for="email">Email</label>
+            <input type="email" id="email" @bind="_email" @bind:event="oninput" required autofocus />
+        </div>
+        <button class="btn-primary" disabled="@_busy" @onclick="RequestOtpAsync">
+            @(_busy ? "Sending..." : "Send verification code")
+        </button>
+        break;
+
+    case Step.EnterOtp:
+        <p class="auth-subtitle">Enter the verification code sent to @_email.</p>
+        <div class="form-field">
+            <label for="otp">Verification code</label>
+            <input type="text" id="otp" @bind="_otp" @bind:event="oninput" required autofocus maxlength="6" inputmode="numeric" />
+        </div>
+        <button class="btn-primary" disabled="@_busy" @onclick="VerifyOtpAsync">
+            @(_busy ? "Verifying..." : "Verify code")
+        </button>
+        break;
+
+    case Step.CompleteRegistration:
+        <p class="auth-subtitle">Email verified: @_email</p>
+        <form method="post" action="/account/register">
+            <input type="hidden" name="email" value="@_email" />
+            <input type="hidden" name="verificationToken" value="@_verificationToken" />
+            <div class="form-field">
+                <label for="fullName">Full name</label>
+                <input type="text" id="fullName" name="fullName" required autofocus />
+            </div>
+            <div class="form-field">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required minlength="8" />
+                <small style="color:var(--text-muted);font-size:0.78rem;">At least 8 characters, with a digit, upper and lower case letter.</small>
+            </div>
+            <div class="form-field">
+                <label for="role">I am a...</label>
+                <select id="role" name="role" required>
+                    <option value="NDISParticipant">NDIS Participant</option>
+                    <option value="NDISProvider">NDIS Provider</option>
+                    <option value="NDISSupportCoordinator">NDIS Support Coordinator</option>
+                </select>
+            </div>
+            <div class="form-field">
+                <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:normal;">
+                    <input type="checkbox" name="allowAdminContact" value="true" required style="margin-top:0.2rem;" />
+                    <span>I agree that an admin may contact me by phone or email.</span>
+                </label>
+            </div>
+            <div class="form-field">
+                <label style="display:flex;align-items:flex-start;gap:0.5rem;font-weight:normal;">
+                    <input type="checkbox" name="acceptPrivacyPolicy" value="true" required style="margin-top:0.2rem;" />
+                    <span>I accept the sharing privacy contacts.</span>
+                </label>
+            </div>
+            <button type="submit" class="btn-primary">Create account</button>
+        </form>
+        break;
+}
+
+<div class="auth-switch">
+    Already have an account? <a href="/login">Log in</a>
+</div>
+
+@code {
+    private enum Step { EnterEmail, EnterOtp, CompleteRegistration }
+
+    [SupplyParameterFromQuery(Name = "message")]
+    private string? Message { get; set; }
+
+    // Set when this link came from an estimation-sharing invite email -- see
+    // EstimationSharingEmailTemplateRenderer/ShareConsumerToEstimationCommandHandler.
+    [SupplyParameterFromQuery(Name = "email")]
+    private string? PrefillEmail { get; set; }
+
+    private Step _step = Step.EnterEmail;
+    private string _email = string.Empty;
+    private string _otp = string.Empty;
+    private string _verificationToken = string.Empty;
+    private string? _error;
+    private bool _busy;
+
+    // Same reasoning as ForgotPassword.razor's own guard, adapted for an interactive page
+    // (forceLoad:true is what actually matters here, unlike the old static page, since this
+    // circuit is already established and a plain NavigateTo would just be an in-circuit
+    // client-side nav otherwise).
+    protected override async Task OnInitializedAsync()
+    {
+        if (await CurrentConsumer.IsAuthenticatedAsync())
+        {
+            Nav.NavigateTo("/", forceLoad: true);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(PrefillEmail))
+        {
+            _email = PrefillEmail;
+        }
+    }
+
+    private async Task RequestOtpAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var result = await AuthClient.RequestRegistrationOtpAsync(_email);
+            if (!result.Success)
+            {
+                _error = result.Error ?? "Something went wrong. Please try again.";
+                return;
+            }
+
+            _step = Step.EnterOtp;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task VerifyOtpAsync()
+    {
+        _error = null;
+        _busy = true;
+        try
+        {
+            var result = await AuthClient.VerifyRegistrationOtpAsync(_email, _otp);
+            if (!result.Success || string.IsNullOrEmpty(result.VerificationToken))
+            {
+                _error = result.Error ?? "That code is invalid or has expired.";
+                return;
+            }
+
+            _verificationToken = result.VerificationToken;
+            _step = Step.CompleteRegistration;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Your verification code</title>
+<style>
+  body {
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: #1f2933;
+    margin: 0;
+    padding: 0;
+    background: #f4f6f8;
+  }
+  .container {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 32px 24px;
+  }
+  .card {
+    background: #ffffff;
+    border-radius: 8px;
+    padding: 32px;
+    text-align: center;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 8px 0;
+    color: #1f2933;
+  }
+  p {
+    font-size: 14px;
+    color: #52606d;
+    margin: 0 0 20px 0;
+  }
+  .otp-code {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: 6px;
+    color: #2952d6;
+    margin: 12px 0 20px 0;
+  }
+  .footer {
+    text-align: center;
+    color: #9aa5b1;
+    font-size: 11px;
+    margin-top: 16px;
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>{{HEADING}}</h1>
+      <p>{{INTRO_TEXT}}</p>
+      <div class="otp-code">{{OTP_CODE}}</div>
+      <p>This code expires in {{EXPIRY_MINUTES}} minutes. If you didn't request this, you can safely ignore this email.</p>
+    </div>
+    <div class="footer">NDIS Pricing Tool</div>
+  </div>
+</body>
+</html>

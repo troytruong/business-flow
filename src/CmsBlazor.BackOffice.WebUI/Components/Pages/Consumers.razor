@@ -1,0 +1,916 @@
+@page "/consumers"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Consumers - CmsBlazor Admin</PageTitle>
+
+<h2 class="section-title">Consumers</h2>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success">@_success</div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_consumers.Count == 0)
+{
+    <div class="card"><div class="empty-state">No consumers yet.</div></div>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Client ID</th>
+                <th>Full name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Registered</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var consumer in _consumers)
+            {
+                <tr>
+                    <td>@consumer.ClientId</td>
+                    <td>@consumer.FullName</td>
+                    <td>@consumer.Email</td>
+                    <td>
+                        <select style="padding:0.25rem 0.5rem;" disabled="@(_changingRoleId == consumer.Id)"
+                                value="@consumer.Role" @onchange="e => ChangeRoleAsync(consumer, e.Value?.ToString())">
+                            @foreach (var role in AssignableRoles)
+                            {
+                                <option value="@role">@RoleDisplayName(role)</option>
+                            }
+                        </select>
+                    </td>
+                    <td>@Models.AppFormat.DateTime(consumer.CreatedDate)</td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => ViewDetail(consumer)">View</button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => StartReset(consumer)">Reset Password</button>
+                    </td>
+                </tr>
+                @if (_resettingConsumerId == consumer.Id)
+                {
+                    <tr>
+                        <td colspan="6">
+                            <div class="card" style="margin:0.5rem 0;">
+                                <h3 style="margin-top:0;">Reset password for @consumer.Email</h3>
+                                <div class="form-field"><label>New password</label><input type="password" @bind="_newPassword" /></div>
+                                <div class="form-field"><label>Confirm new password</label><input type="password" @bind="_confirmPassword" /></div>
+                                <small style="color:var(--text-muted, #6b7280);font-size:0.8rem;display:block;margin-bottom:0.75rem;">
+                                    At least 8 characters, with a digit, upper and lower case letter. The consumer will be emailed this
+                                    password and must change it within 3 days -- they'll be required to set their own password immediately
+                                    after their next login.
+                                </small>
+                                <button class="btn btn-primary" disabled="@_resetting" @onclick="() => ResetPasswordAsync(consumer)">
+                                    @(_resetting ? "Resetting..." : "Reset & email password")
+                                </button>
+                                <button class="btn btn-secondary" @onclick="CancelReset">Cancel</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            }
+        </tbody>
+    </table>
+}
+
+@if (_viewingConsumer is not null)
+{
+    <div class="modal-overlay" @onclick="CloseDetail">
+        <div class="modal-card" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h3>Consumer detail</h3>
+                <button class="modal-close" @onclick="CloseDetail" aria-label="Close">&times;</button>
+            </div>
+            <dl class="detail-list">
+                <dt>Client ID</dt>
+                <dd>@_viewingConsumer.ClientId</dd>
+                <dt>Full name</dt>
+                <dd>@_viewingConsumer.FullName</dd>
+                <dt>Email</dt>
+                <dd>@_viewingConsumer.Email</dd>
+                <dt>Username</dt>
+                <dd>@_viewingConsumer.UserName</dd>
+                <dt>Role</dt>
+                <dd>
+                    <span class="badge badge-muted">@RoleDisplayName(_viewingConsumer.Role)</span>
+                </dd>
+                <dt>Registered</dt>
+                <dd>@Models.AppFormat.DateTime(_viewingConsumer.CreatedDate)</dd>
+                <dt>Last modified</dt>
+                <dd>@(_viewingConsumer.ModifiedDate is { } modified ? Models.AppFormat.DateTime(modified) : "-")</dd>
+                <dt>Status</dt>
+                <dd>
+                    @if (_viewingConsumer.IsDeleted)
+                    {
+                        <span class="badge badge-muted">Deleted</span>
+                    }
+                    else
+                    {
+                        <span class="badge badge-success">Active</span>
+                    }
+                    @if (_viewingConsumer.MustChangePassword)
+                    {
+                        <span class="badge badge-warn">Must change password</span>
+                    }
+                </dd>
+                <dt>Consents</dt>
+                <dd>
+                    @if (_viewingConsumer.Consents.Count == 0)
+                    {
+                        <span style="color:var(--text-muted);">None recorded.</span>
+                    }
+                    else
+                    {
+                        @foreach (var consent in _viewingConsumer.Consents)
+                        {
+                            <div style="margin-bottom:0.25rem;">
+                                <span class="badge @(consent.Status == "OptIn" ? "badge-success" : "badge-muted")">
+                                    @ConsentTypeDisplayName(consent.ConsentType): @consent.Status
+                                </span>
+                                <small style="color:var(--text-muted);"> as of @Models.AppFormat.DateTime(consent.LastUpdatedDate)</small>
+                            </div>
+                        }
+                    }
+                </dd>
+                <dt>Credit balance</dt>
+                <dd>
+                    <span class="badge badge-muted">@(_creditBalance?.Balance ?? 0m) credits</span>
+                    @if (_creditBalance is { Reserved: > 0 } heldCredit)
+                    {
+                        <small style="color:var(--text-muted);"> @heldCredit.Reserved held for pending transactions, @heldCredit.Available available</small>
+                    }
+                </dd>
+            </dl>
+
+            <div class="card" style="margin:0.75rem 0;">
+                <h3 style="margin-top:0;">Sell credits</h3>
+                @* A credit sale, paid from the signed-in admin's own budget in the currency they pick -- the
+                   variant's price in that currency, which is set on its own (nothing converts) -- to any
+                   consumer, no payment method of theirs needed (see CreateDepositCommandHandler). A
+                   consumer's credits only ever change through a transaction like this one: there is no
+                   manual adjustment. *@
+                @{
+                    var saleVariant = _creditVariants.FirstOrDefault(v => v.Id == _saleVariantId);
+                    var salePrice = SalePrice;
+                    var saleBalance = SaleBalance;
+                }
+                @if (_creditProduct is null || _creditVariants.Count == 0)
+                {
+                    <p style="color:var(--text-muted);margin-bottom:0;">No Credit variant is on sale -- price one on the Products page.</p>
+                }
+                else
+                {
+                    <div class="form-field">
+                        <label>Credit option</label>
+                        <select style="padding:0.25rem 0.5rem;" @bind="_saleVariantId" @bind:after="SyncSaleCurrency">
+                            @foreach (var variant in _creditVariants)
+                            {
+                                <option value="@variant.Id">@variant.Name@(variant.IsDefault ? " (default)" : "")</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label>Paid in</label>
+                        <select style="padding:0.25rem 0.5rem;" @bind="_saleCurrency">
+                            @foreach (var price in SalePrices(saleVariant))
+                            {
+                                <option value="@price.CurrencyCode">@price.CurrencyCode</option>
+                            }
+                        </select>
+                    </div>
+                    @if (saleBalance is not null)
+                    {
+                        <p style="color:var(--text-muted);margin:0 0 0.5rem;">Paid from your @_saleCurrency budget. Available: <strong>@Money(saleBalance.Available, _saleCurrency)</strong></p>
+                    }
+                    else if (_budget is not null && !string.IsNullOrEmpty(_saleCurrency))
+                    {
+                        <p style="color:var(--text-muted);margin:0 0 0.5rem;">Paid from your @_saleCurrency budget -- which you haven't added yet. Add @_saleCurrency on <a href="/budget">My Budget</a> and deposit into it to sell credits in @_saleCurrency.</p>
+                    }
+                    <div class="form-field"><label>Points</label><input type="number" min="1" step="1" @bind="_salePoints" /></div>
+                    @if (salePrice is { } unitPrice)
+                    {
+                        <p style="margin:0 0 0.5rem;">
+                            @Money(unitPrice, _saleCurrency) per @_creditProduct.UnitTypeName
+                            &middot; sale value <strong>@Money(unitPrice * _salePoints, _saleCurrency)</strong>
+                        </p>
+                    }
+                    <button class="btn btn-primary" disabled="@(_selling || SaleExceedsAvailable)" @onclick="SellCreditsAsync">
+                        @(_selling ? "Creating..." : "Create pending sale")
+                    </button>
+                    @if (SaleExceedsAvailable)
+                    {
+                        <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:0;">
+                            That costs more than your budget has available.
+                        </p>
+                    }
+                    <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:0;">
+                        Creating the sale holds its price on your budget. Completing it below pays the price and moves
+                        the credits to the consumer; cancelling it releases the hold.
+                    </p>
+                }
+            </div>
+
+            <div class="card" style="margin:0.75rem 0;">
+                <h3 style="margin-top:0;">Add a payment method</h3>
+                @* For this consumer -- what they pay with when they buy credits themselves on the
+                   PublicSite, where they can also manage their own. *@
+                <div class="form-field">
+                    <label>Type</label>
+                    <select style="padding:0.25rem 0.5rem;" @bind="_newPaymentMethodType">
+                        <option value="CreditCard">Credit card</option>
+                        <option value="Cash">Cash</option>
+                        <option value="BankTransfer">Bank transfer</option>
+                    </select>
+                </div>
+                <div class="form-field"><label>Label</label><input type="text" @bind="_newPaymentMethodName" /></div>
+                <button class="btn btn-secondary" disabled="@_addingPaymentMethod" @onclick="AddPaymentMethodAsync">
+                    @(_addingPaymentMethod ? "Adding..." : "Add payment method")
+                </button>
+
+                <h4 style="margin-bottom:0.25rem;">This consumer's payment methods</h4>
+                @if (_consumerMethods.Count == 0)
+                {
+                    <p style="color:var(--text-muted);margin:0;">None recorded.</p>
+                }
+                else
+                {
+                    <ul style="margin:0;padding-left:1.25rem;">
+                        @foreach (var method in _consumerMethods)
+                        {
+                            <li>@method.DisplayName (@method.PaymentType)@(method.Status == "Active" ? "" : " - inactive")</li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            <button class="btn btn-secondary btn-sm" disabled="@_loadingTransactions" @onclick="ToggleTransactionsAsync">
+                @(_showingTransactions ? "Hide transactions" : "View transactions")
+            </button>
+
+            @if (_showingTransactions)
+            {
+                @if (_loadingTransactions)
+                {
+                    <p>Loading transactions...</p>
+                }
+                else if (_transactions.Count == 0)
+                {
+                    <p style="color:var(--text-muted);">No transactions recorded.</p>
+                }
+                else
+                {
+                    <table class="data-table" style="margin-top:0.75rem;">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>From</th>
+                                <th>To</th>
+                                <th>What</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                                <th>Payment</th>
+                                <th>Created</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var transaction in _transactions)
+                            {
+                                <tr>
+                                    <td>@transaction.TransactionType</td>
+                                    <td>@PartyLabel(transaction.FromPartyFullName, transaction.FromPartyType)</td>
+                                    <td>
+                                        @if (transaction.ToPartyType is null)
+                                        {
+                                            @* A purchase: the credits are consumed, not paid to anyone. *@
+                                            <span style="color:var(--text-muted);">Consumed</span>
+                                        }
+                                        else
+                                        {
+                                            @PartyLabel(transaction.ToPartyFullName, transaction.ToPartyType)
+                                        }
+                                        @if (transaction.ToPartyId == _viewingConsumer.Id)
+                                        {
+                                            <span class="badge badge-success">Received</span>
+                                        }
+                                    </td>
+                                    <td>@(transaction.ProductName is null ? "Top-up" : $"{transaction.ProductName} - {transaction.VariantName}")</td>
+                                    <td>
+                                        @Money(transaction.Amount, transaction.CurrencyCode)
+                                        @if (transaction.UnitTypeName is not null && transaction.ProductName is not null)
+                                        {
+                                            <small style="color:var(--text-muted);">(@transaction.Quantity.ToString("0.##", Models.AppFormat.Culture) @transaction.UnitTypeName)</small>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @(transaction.Status == "Completed" ? "badge-success" : "badge-muted")">@transaction.Status</span>
+                                    </td>
+                                    <td>@(transaction.PaymentType is null ? "-" : $"{transaction.PaymentType} ({transaction.PaymentStatus})")</td>
+                                    <td>@Models.AppFormat.DateTime(transaction.CreatedDate)</td>
+                                    <td>
+                                        @* Completed and Cancelled are final, so they have no action left. *@
+                                        @if (NextStatus(transaction.Status) is { } next)
+                                        {
+                                            <button class="btn btn-secondary btn-sm" disabled="@(_advancingTransactionId == transaction.Id)"
+                                                    @onclick="() => AdvanceTransactionAsync(transaction, next)">
+                                                @(_advancingTransactionId == transaction.Id ? "Saving..." : $"Mark {next}")
+                                            </button>
+                                        }
+                                        @if (CanCancel(transaction.Status))
+                                        {
+                                            <button class="btn btn-secondary btn-sm" disabled="@(_advancingTransactionId == transaction.Id)"
+                                                    @onclick='() => AdvanceTransactionAsync(transaction, "Cancelled")'>
+                                                Cancel
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+
+            <button class="btn btn-secondary btn-sm" disabled="@_loadingCreditHistory" @onclick="ToggleCreditHistoryAsync">
+                @(_showingCreditHistory ? "Hide credit history" : "View credit history")
+            </button>
+
+            @if (_showingCreditHistory)
+            {
+                @if (_loadingCreditHistory)
+                {
+                    <p>Loading history...</p>
+                }
+                else if (_creditHistory.Count == 0)
+                {
+                    <p style="color:var(--text-muted);">No credit history recorded.</p>
+                }
+                else
+                {
+                    <table class="data-table" style="margin-top:0.75rem;">
+                        <thead>
+                            <tr>
+                                <th>Direction</th>
+                                <th>Amount</th>
+                                <th>Balance after</th>
+                                <th>Reason</th>
+                                <th>Changed</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in _creditHistory)
+                            {
+                                <tr>
+                                    <td>
+                                        <span class="badge @(entry.TransactionType == "Incoming" ? "badge-success" : "badge-muted")">@entry.TransactionType</span>
+                                    </td>
+                                    <td>@entry.Amount</td>
+                                    <td>@entry.BalanceAfter</td>
+                                    <td>@entry.Reason</td>
+                                    <td>@Models.AppFormat.DateTime(entry.ChangedDate)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+
+            <button class="btn btn-secondary btn-sm" disabled="@_loadingHistory" @onclick="ToggleHistoryAsync">
+                @(_showingHistory ? "Hide consent history" : "View consent history")
+            </button>
+
+            @if (_showingHistory)
+            {
+                @if (_loadingHistory)
+                {
+                    <p>Loading history...</p>
+                }
+                else if (_consentHistory.Count == 0)
+                {
+                    <p style="color:var(--text-muted);">No consent history recorded.</p>
+                }
+                else
+                {
+                    <table class="data-table" style="margin-top:0.75rem;">
+                        <thead>
+                            <tr>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Interaction date</th>
+                                <th>Changed</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in _consentHistory)
+                            {
+                                <tr>
+                                    <td>@ConsentTypeDisplayName(entry.ConsentType)</td>
+                                    <td>@entry.Status</td>
+                                    <td>@Models.AppFormat.DateTime(entry.InteractionDate)</td>
+                                    <td>@Models.AppFormat.DateTime(entry.ChangedDate)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+
+            <button class="btn btn-secondary" style="margin-top:0.75rem;" @onclick="CloseDetail">Close</button>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _loading = true;
+    private List<Models.ConsumerDto> _consumers = [];
+    private string? _token;
+    private string? _error;
+    private string? _success;
+
+    private Guid? _resettingConsumerId;
+    private string _newPassword = string.Empty;
+    private string _confirmPassword = string.Empty;
+    private bool _resetting;
+
+    private Models.ConsumerDto? _viewingConsumer;
+    private Guid? _changingRoleId;
+    private bool _showingHistory;
+    private bool _loadingHistory;
+    private List<Models.ConsumerConsentHistoryDto> _consentHistory = [];
+
+    private Models.ConsumerCreditDto? _creditBalance;
+    private bool _showingCreditHistory;
+    private bool _loadingCreditHistory;
+    private List<Models.ConsumerCreditHistoryDto> _creditHistory = [];
+
+    // What the signed-in admin can spend right now from their budget in the Credit product's currency
+    // (Balance - Reserved); null until loaded. A sale's price comes out of it.
+    // The signed-in admin's own budget -- what a sale is paid from, per currency.
+    private Models.BudgetDto? _budget;
+
+    private List<Models.CurrencyDto> _currencies = [];
+
+    // The Credit product and its variants on sale (active, with a current price) -- what a sale sells.
+    private Models.ProductDto? _creditProduct;
+    private List<Models.VariantDto> _creditVariants = [];
+    private Guid _saleVariantId;
+    private string _saleCurrency = string.Empty;
+    private decimal _salePoints;
+    private bool _selling;
+
+    // A variant's prices a budget can pay: real currencies only, active -- a budget never holds credits.
+    private static IEnumerable<Models.VariantCurrentPriceDto> SalePrices(Models.VariantDto? variant)
+        => variant?.CurrentPrices.Where(p => !p.CurrencyIsInternal && p.CurrencyIsActive) ?? [];
+
+    private decimal? SalePrice
+        => SalePrices(_creditVariants.FirstOrDefault(v => v.Id == _saleVariantId))
+            .FirstOrDefault(p => p.CurrencyCode == _saleCurrency)?.Amount;
+
+    // Null while the budget doesn't hold the chosen currency (nothing to pay with).
+    private Models.BudgetBalanceDto? SaleBalance
+        => _budget?.Balances.FirstOrDefault(b => b.CurrencyCode == _saleCurrency);
+
+    // Checked here as well as by the API, so the button can't offer a sale that is bound to fail.
+    private bool SaleExceedsAvailable
+        => _budget is not null
+            && SalePrice is { } unitPrice
+            && unitPrice * _salePoints > (SaleBalance?.Available ?? 0m);
+
+    // Keeps the currency on one the chosen variant is priced in -- preferring one the budget holds.
+    private void SyncSaleCurrency()
+    {
+        var prices = SalePrices(_creditVariants.FirstOrDefault(v => v.Id == _saleVariantId)).ToList();
+        if (prices.Any(p => p.CurrencyCode == _saleCurrency))
+        {
+            return;
+        }
+
+        _saleCurrency = prices.FirstOrDefault(p => _budget?.Balances.Any(b => b.CurrencyCode == p.CurrencyCode) == true)?.CurrencyCode
+            ?? prices.FirstOrDefault()?.CurrencyCode
+            ?? string.Empty;
+    }
+
+    private string _newPaymentMethodType = "CreditCard";
+    private string _newPaymentMethodName = string.Empty;
+    private bool _addingPaymentMethod;
+
+    // The viewed consumer's own methods -- what a credit sale is paid with.
+    private List<Models.PaymentMethodDto> _consumerMethods = [];
+
+    private bool _showingTransactions;
+    private bool _loadingTransactions;
+    private List<Models.TransactionDto> _transactions = [];
+    private Guid? _advancingTransactionId;
+
+    // Falls back to the type alone when a snapshot name is blank (an admin with no FullName set). No
+    // party at all means the value came from outside the system -- a consumer's own money, or an
+    // owner's deposit into their budget.
+    private static string PartyLabel(string? fullName, string? partyType)
+        => partyType is null
+            ? "Outside the system"
+            : string.IsNullOrWhiteSpace(fullName)
+                ? (partyType == "BackOfficeUser" ? "(admin)" : "(consumer)")
+                : partyType == "BackOfficeUser" ? $"{fullName} (admin)" : fullName;
+
+    // Mirrors TransactionStatusTransitions (BusinessCommands). The API also allows Pending ->
+    // Completed directly; the UI keeps to one step at a time.
+    private static string? NextStatus(string status) => status switch
+    {
+        "Pending" => "Processing",
+        "Processing" => "Completed",
+        _ => null
+    };
+
+    private static bool CanCancel(string status) => status is "Pending" or "Processing";
+
+    // Mirrors ConsumerRequestValidation.AssignableConsumerRoles (BackOffice.WebApi).
+    private static readonly string[] AssignableRoles = ["NDISParticipant", "NDISProvider", "NDISSupportCoordinator"];
+
+    private static string RoleDisplayName(string role) => role switch
+    {
+        "NDISParticipant" => "NDIS Participant",
+        "NDISProvider" => "NDIS Provider",
+        "NDISSupportCoordinator" => "NDIS Support Coordinator",
+        _ => role
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        var result = await Api.GetConsumersAsync(_token, pageSize: 100);
+        _consumers = result.Items;
+        _currencies = await Api.GetCurrenciesAsync(_token);
+        _loading = false;
+    }
+
+    // An amount in its currency -- "10 CR" for credits, "50.00 AUD" for money.
+    private string Money(decimal amount, string? currencyCode)
+        => Models.AppFormat.Price(amount, _currencies.FirstOrDefault(c => c.Code == currencyCode), currencyCode ?? string.Empty);
+
+    // Re-fetches the consumer rather than reusing the row already in memory -- the list's own rows
+    // never carry Consents (see ConsumerDto.Consents), only GetConsumerByIdAsync does.
+    private async Task ViewDetail(Models.ConsumerDto consumer)
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        _showingHistory = false;
+        _consentHistory = [];
+        _showingCreditHistory = false;
+        _creditHistory = [];
+        _showingTransactions = false;
+        _transactions = [];
+        _salePoints = 0m;
+        _newPaymentMethodName = string.Empty;
+        _budget = null;
+        _viewingConsumer = await Api.GetConsumerByIdAsync(_token, consumer.Id) ?? consumer;
+        _creditBalance = await Api.GetConsumerCreditAsync(_token, consumer.Id);
+        _consumerMethods = await Api.GetPaymentMethodsAsync(_token, consumer.Id);
+        await LoadCreditOfferAsync();
+        await LoadBudgetAvailableAsync();
+    }
+
+    // The Credit product's variants a sale can sell: active, priced in at least one real currency.
+    // The default first.
+    private async Task LoadCreditOfferAsync()
+    {
+        _creditProduct = (await Api.GetProductsAsync(_token!)).FirstOrDefault(p => p.Code == "CREDIT" && p.IsActive);
+        _creditVariants = _creditProduct?.Variants
+            .Where(v => v.IsActive && SalePrices(v).Any())
+            .ToList() ?? [];
+        _saleVariantId = _creditVariants.FirstOrDefault()?.Id ?? Guid.Empty;
+        _saleCurrency = string.Empty;
+    }
+
+    // Re-read after anything that holds, settles or releases budget money, not just on selection. A
+    // budget holds only the currencies its owner added; one it doesn't hold has nothing to sell with.
+    private async Task LoadBudgetAvailableAsync()
+    {
+        if (_token is null || _creditProduct is null)
+        {
+            return;
+        }
+
+        _budget = await Api.GetMyBudgetAsync(_token);
+        SyncSaleCurrency();
+    }
+
+    private void CloseDetail()
+    {
+        _viewingConsumer = null;
+        _showingHistory = false;
+        _consentHistory = [];
+        _creditBalance = null;
+        _showingCreditHistory = false;
+        _creditHistory = [];
+        _showingTransactions = false;
+        _transactions = [];
+        _budget = null;
+        _consumerMethods = [];
+    }
+
+    private async Task AddPaymentMethodAsync()
+    {
+        if (_token is null || _viewingConsumer is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _success = null;
+
+        if (string.IsNullOrWhiteSpace(_newPaymentMethodName))
+        {
+            _error = "Payment method label is required.";
+            return;
+        }
+
+        _addingPaymentMethod = true;
+        try
+        {
+            var created = await Api.CreatePaymentMethodAsync(
+                _token, "Consumer", _viewingConsumer.Id, _newPaymentMethodType, _newPaymentMethodName.Trim());
+            _success = $"Added {_newPaymentMethodType} payment method.";
+            _newPaymentMethodName = string.Empty;
+
+            if (created is not null)
+            {
+                _consumerMethods.Insert(0, created);
+            }
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Adding the payment method failed ({ex.StatusCode}): {ex.Message}";
+        }
+        finally
+        {
+            _addingPaymentMethod = false;
+        }
+    }
+
+    private async Task SellCreditsAsync()
+    {
+        if (_token is null || _viewingConsumer is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _success = null;
+
+        if (_salePoints <= 0 || _salePoints != decimal.Truncate(_salePoints))
+        {
+            _error = "Points must be a whole number greater than zero.";
+            return;
+        }
+
+        _selling = true;
+        try
+        {
+            var transaction = await Api.SellCreditsAsync(_token, _viewingConsumer.Id, _saleVariantId, _saleCurrency, _salePoints);
+
+            _success = $"Created a pending sale of {_salePoints:0} credits and held {Money(transaction?.Amount ?? 0m, transaction?.CurrencyCode)} on your budget. Complete it to move them to the consumer.";
+            _salePoints = 0m;
+
+            // Drop the new (still pending) transaction straight into an already-open list rather
+            // than leaving it showing a stale one.
+            if (_showingTransactions && transaction is not null)
+            {
+                _transactions.Insert(0, transaction);
+            }
+
+            await LoadBudgetAvailableAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Sale failed: {ex.ApiMessage}";
+        }
+        finally
+        {
+            _selling = false;
+        }
+    }
+
+    private async Task ToggleTransactionsAsync()
+    {
+        if (_token is null || _viewingConsumer is null)
+        {
+            return;
+        }
+
+        _showingTransactions = !_showingTransactions;
+        if (!_showingTransactions)
+        {
+            return;
+        }
+
+        _loadingTransactions = true;
+        try
+        {
+            _transactions = await Api.GetTransactionsAsync(_token, _viewingConsumer.Id);
+        }
+        finally
+        {
+            _loadingTransactions = false;
+        }
+    }
+
+    // Completing a deposit moves the credits and cancelling releases the payer's hold, so both
+    // balances are re-read after every change rather than only on reopen.
+    private async Task AdvanceTransactionAsync(Models.TransactionDto transaction, string nextStatus)
+    {
+        if (_token is null || _viewingConsumer is null)
+        {
+            return;
+        }
+
+        _error = null;
+        _success = null;
+        _advancingTransactionId = transaction.Id;
+        try
+        {
+            var updated = await Api.UpdateTransactionStatusAsync(_token, transaction.Id, nextStatus);
+            if (updated is not null)
+            {
+                var index = _transactions.FindIndex(t => t.Id == transaction.Id);
+                if (index >= 0)
+                {
+                    _transactions[index] = updated;
+                }
+            }
+
+            _success = nextStatus == "Cancelled"
+                ? "Transaction cancelled and its hold released."
+                : $"Transaction marked {nextStatus}.";
+            _creditBalance = await Api.GetConsumerCreditAsync(_token, _viewingConsumer.Id);
+            await LoadBudgetAvailableAsync();
+
+            if (_showingCreditHistory)
+            {
+                _creditHistory = await Api.GetConsumerCreditHistoryAsync(_token, _viewingConsumer.Id);
+            }
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Updating the transaction failed ({ex.StatusCode}): {ex.Message}";
+        }
+        finally
+        {
+            _advancingTransactionId = null;
+        }
+    }
+
+    private async Task ToggleHistoryAsync()
+    {
+        if (_token is null || _viewingConsumer is null)
+        {
+            return;
+        }
+
+        _showingHistory = !_showingHistory;
+        if (!_showingHistory || _consentHistory.Count > 0)
+        {
+            return;
+        }
+
+        _loadingHistory = true;
+        try
+        {
+            _consentHistory = await Api.GetConsumerConsentHistoryAsync(_token, _viewingConsumer.Id);
+        }
+        finally
+        {
+            _loadingHistory = false;
+        }
+    }
+
+    private async Task ToggleCreditHistoryAsync()
+    {
+        if (_token is null || _viewingConsumer is null)
+        {
+            return;
+        }
+
+        _showingCreditHistory = !_showingCreditHistory;
+        if (!_showingCreditHistory || _creditHistory.Count > 0)
+        {
+            return;
+        }
+
+        _loadingCreditHistory = true;
+        try
+        {
+            _creditHistory = await Api.GetConsumerCreditHistoryAsync(_token, _viewingConsumer.Id);
+        }
+        finally
+        {
+            _loadingCreditHistory = false;
+        }
+    }
+
+    private static string ConsentTypeDisplayName(string consentType) => consentType switch
+    {
+        "AdminContact" => "Admin contact",
+        "PrivacyPolicy" => "Privacy policy",
+        _ => consentType
+    };
+
+    private async Task ChangeRoleAsync(Models.ConsumerDto consumer, string? newRole)
+    {
+        if (_token is null || string.IsNullOrEmpty(newRole) || newRole == consumer.Role)
+        {
+            return;
+        }
+
+        _error = null;
+        _success = null;
+        _changingRoleId = consumer.Id;
+
+        try
+        {
+            var updated = await Api.SetConsumerRoleAsync(_token, consumer.Id, newRole);
+            if (updated is not null)
+            {
+                consumer.Role = updated.Role;
+                _success = $"{consumer.Email} is now {RoleDisplayName(updated.Role)}.";
+            }
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Role change failed ({ex.StatusCode}): {ex.Message}";
+        }
+        finally
+        {
+            _changingRoleId = null;
+        }
+    }
+
+    private void StartReset(Models.ConsumerDto consumer)
+    {
+        _resettingConsumerId = consumer.Id;
+        _newPassword = string.Empty;
+        _confirmPassword = string.Empty;
+        _error = null;
+        _success = null;
+    }
+
+    private void CancelReset()
+    {
+        _resettingConsumerId = null;
+    }
+
+    private async Task ResetPasswordAsync(Models.ConsumerDto consumer)
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        _error = null;
+
+        if (_newPassword != _confirmPassword)
+        {
+            _error = "Passwords do not match.";
+            return;
+        }
+
+        _resetting = true;
+        try
+        {
+            await Api.ResetConsumerPasswordAsync(_token, consumer.Id, _newPassword);
+            _resettingConsumerId = null;
+            _success = $"Password reset for {consumer.Email} -- an email with the new temporary password has been sent.";
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Reset failed ({ex.StatusCode}): {ex.Message}";
+        }
+        finally
+        {
+            _resetting = false;
+        }
+    }
+}

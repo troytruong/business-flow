@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>NDIS Support Estimate</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #333;
+    margin: 20px;
+    line-height: 1.4;
+    font-size: 13px;
+  }
+  .header {
+    text-align: center;
+    margin-bottom: 30px;
+    border-bottom: 2px solid #2563eb;
+    padding-bottom: 15px;
+  }
+  .header h1 {
+    color: #2563eb;
+    margin: 0;
+    font-size: 22px;
+  }
+  .meta {
+    color: #666;
+    margin: 4px 0 0;
+    font-size: 12px;
+  }
+  .summary {
+    padding: 8px 15px;
+    margin-bottom: 20px;
+    border-left: 4px solid #2563eb;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 20px;
+    font-size: 12px;
+  }
+  th, td {
+    border: 1px solid #d1d5db;
+    padding: 8px 6px;
+    text-align: left;
+  }
+  th {
+    background-color: #f9fafb;
+    font-weight: bold;
+    color: #374151;
+    font-size: 11px;
+  }
+  .item-number {
+    color: #7b8794;
+    font-size: 10px;
+    display: block;
+    margin-top: 2px;
+  }
+  .price {
+    text-align: right;
+    font-weight: 500;
+  }
+  .budget-group-row td {
+    color: #cc800e;
+    font-weight: 700;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 2px solid #cc800e;
+  }
+  .category-group-row td {
+    color: #374151;
+    font-weight: 600;
+    font-size: 11px;
+  }
+  .category-subtotal-row td {
+    color: #cc800e;
+    border-top: 1px solid #f0cb94;
+    font-size: 11px;
+  }
+  .budget-subtotal-row td {
+    color: #122a5e;
+    border-top: 2px solid #cc800e;
+    font-size: 12px;
+  }
+  .total-row td {
+    font-weight: bold;
+    border-top: 2px solid #16a34a;
+    color: #15803d;
+  }
+  th:nth-child(1) { width: 40%; }
+  th:nth-child(2) { width: 18%; }
+  th:nth-child(3) { width: 14%; }
+  th:nth-child(4) { width: 10%; }
+  th:nth-child(5) { width: 18%; }
+  .category-subtotal-row td:first-child,
+  .budget-subtotal-row td:first-child,
+  .total-row td:first-child {
+    text-align: right;
+  }
+  .footer {
+    margin-top: 30px;
+    text-align: center;
+    color: #666;
+    font-size: 10px;
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>NDIS Support Estimate</h1>
+    <p class="meta">Date: {{CREATED_DATE}}</p>
+    <p class="meta">Consumer: {{CONSUMER_NAME}} ({{CONSUMER_EMAIL}})</p>
+  </div>
+
+  <div class="summary">
+    <strong>Total Items:</strong> {{TOTAL_ITEMS}}<br>
+    <strong>Total Budget:</strong> {{TOTAL}}
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Support Item</th>
+        <th>State/Region</th>
+        <th>Price</th>
+        <th>Qty</th>
+        <th>Subtotal</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{BUDGET_TYPES_HTML}}
+      <tr class="total-row">
+        <td colspan="4"><strong>Total Budget</strong></td>
+        <td class="price"><strong>{{TOTAL}}</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="footer">Generated {{GENERATED_AT}}</div>
+</body>
+</html>

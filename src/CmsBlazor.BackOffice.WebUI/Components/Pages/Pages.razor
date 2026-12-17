@@ -1,0 +1,195 @@
+@page "/pages"
+@rendermode InteractiveServer
+@using CmsBlazor.BackOffice.WebUI.Models
+@using CmsBlazor.BackOffice.WebUI.Services
+@inject BackOfficeApiClient Api
+@inject CurrentAdminAccessor CurrentAdmin
+@inject NavigationManager Nav
+
+<PageTitle>Pages - CmsBlazor Admin</PageTitle>
+
+<div class="page-header">
+    <h2 class="section-title" style="margin:0;">Pages</h2>
+    <button class="btn btn-primary" @onclick="StartCreate">+ New Page</button>
+</div>
+
+@if (!string.IsNullOrEmpty(_error))
+{
+    <div class="alert alert-error">@_error</div>
+}
+@if (!string.IsNullOrEmpty(_success))
+{
+    <div class="alert alert-success">@_success</div>
+}
+
+@if (_editing is not null)
+{
+    <div class="card" style="margin-bottom:1.25rem;">
+        <h3 style="margin-top:0;">@(_editing.Id == Guid.Empty ? "New Page" : "Edit Page")</h3>
+        <div class="form-field">
+            <label>Title (50-100 characters)</label>
+            <input @bind="_editing.Title" />
+        </div>
+        <div class="form-field">
+            <label>Content (50-500 characters)</label>
+            <textarea rows="4" @bind="_editing.Content"></textarea>
+        </div>
+        <div class="form-field">
+            <label>Status</label>
+            <select @bind="_editing.Status">
+                <option value="Draft">Draft</option>
+                <option value="Published">Published</option>
+                <option value="Archived">Archived</option>
+            </select>
+        </div>
+        <button class="btn btn-primary" @onclick="SaveAsync">Save</button>
+        <button class="btn btn-secondary" @onclick="() => _editing = null">Cancel</button>
+    </div>
+}
+
+@if (_loading)
+{
+    <p>Loading...</p>
+}
+else if (_pages.Count == 0)
+{
+    <div class="card"><div class="empty-state">No pages yet.</div></div>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Slug</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var pageItem in _pages)
+            {
+                <tr>
+                    <td>@pageItem.Title</td>
+                    <td>@pageItem.Slug</td>
+                    <td><span class="badge @StatusBadgeClass(pageItem.Status)">@pageItem.Status</span></td>
+                    <td>@AppFormat.DateTime(pageItem.CreatedDate)</td>
+                    <td>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => StartEdit(pageItem)">Edit</button>
+                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(pageItem)">Delete</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private bool _loading = true;
+    private List<PageDto> _pages = [];
+    private PageDto? _editing;
+    private string? _token;
+    private string? _error;
+    private string? _success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _token = await CurrentAdmin.GetAccessTokenAsync();
+        if (_token is null)
+        {
+            Nav.NavigateTo("/login", forceLoad: true);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await Api.GetPagesAsync(_token!, pageSize: 100);
+        _pages = result.Items;
+        _loading = false;
+    }
+
+    private void StartCreate()
+    {
+        _editing = new PageDto { Id = Guid.Empty, Status = "Draft" };
+        _error = null;
+        _success = null;
+    }
+
+    private void StartEdit(PageDto page)
+    {
+        _editing = new PageDto { Id = page.Id, Title = page.Title, Content = page.Content, Status = page.Status };
+        _error = null;
+        _success = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_editing is null || _token is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_editing.Id == Guid.Empty)
+            {
+                await Api.CreatePageAsync(_token, new CreatePageRequestDto
+                {
+                    Title = _editing.Title,
+                    Content = _editing.Content,
+                    Status = _editing.Status
+                });
+                _success = "Page created.";
+            }
+            else
+            {
+                await Api.UpdatePageAsync(_token, _editing.Id, new UpdatePageRequestDto
+                {
+                    Title = _editing.Title,
+                    Content = _editing.Content,
+                    Status = _editing.Status
+                });
+                _success = "Page updated.";
+            }
+
+            _editing = null;
+            _error = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Save failed ({ex.StatusCode}): {ex.Message}";
+        }
+    }
+
+    private async Task DeleteAsync(PageDto page)
+    {
+        if (_token is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await Api.DeletePageAsync(_token, page.Id);
+            _success = $"Deleted \"{page.Title}\".";
+            _error = null;
+            await LoadAsync();
+        }
+        catch (BackOfficeApiException ex)
+        {
+            _error = $"Delete failed ({ex.StatusCode}): {ex.Message}";
+        }
+    }
+
+    private static string StatusBadgeClass(string status) => status switch
+    {
+        "Published" => "badge-success",
+        "Archived" => "badge-muted",
+        _ => "badge-warn"
+    };
+}
